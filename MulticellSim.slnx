@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="MulticellSim.vcxproj" Id="B7D9A7C4-2E6F-4A0B-9C5D-3F8E1D6A2B10" />
+</Solution>

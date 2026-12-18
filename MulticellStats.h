@@ -1,0 +1,17 @@
+#pragma once
+
+struct MulticellStats {
+	int organismCount = 0;
+	int unicellularCount = 0;
+	int multicellularCount = 0;
+	int totalCellCount = 0;
+	int foodCount = 0;
+
+	int births = 0;
+	int deaths = 0;
+
+	float avgOrganismEnergy = 0.0f;
+	float avgCellEnergy = 0.0f;
+	float avgCellsPerOrganism = 0.0f;
+	int maxCellsPerOrganism = 0;
+};

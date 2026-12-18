@@ -1,0 +1,44 @@
+# Build output
+x64/
+MulticellSim/x64/
+Debug/
+Release/
+ipch/
+*.aps
+*.pch
+*.pdb
+*.idb
+*.ilk
+*.exe
+*.dll
+*.lib
+*.exp
+*.obj
+*.tlog
+*.lastbuildstate
+*.recipe
+*.iobj
+*.ipdb
+*.unsuccessfulbuild
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.VC.db
+*.VC.VC.opendb
+
+# clangd / tooling (local only)
+compile_flags.txt
+.clangd
+
+# Agent / editor config (local only)
+.todo
+AGENTS.md
+CLAUDE.md
+.agents/
+.cursor/
+.gemini/
+.vscode/
