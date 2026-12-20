@@ -21,6 +21,8 @@
   <ItemGroup>
     <ClInclude Include="Cell.h" />
     <ClInclude Include="DataLogger.h" />
+    <ClInclude Include="Food.h" />
+    <ClInclude Include="Genome.h" />
     <ClInclude Include="MulticellConfig.h" />
     <ClInclude Include="MulticellStats.h" />
     <ClInclude Include="Organism.h" />
@@ -34,6 +36,7 @@
   <ItemGroup>
     <ClCompile Include="Cell.cpp" />
     <ClCompile Include="DataLogger.cpp" />
+    <ClCompile Include="Food.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Organism.cpp" />
     <ClCompile Include="Renderer.cpp" />

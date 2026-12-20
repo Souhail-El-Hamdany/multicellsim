@@ -1,6 +1,7 @@
 #include "Renderer.h"
 #include "Simulation.h"
 #include "MulticellStats.h"
+#include "Utils.h"
 
 #include <SFML/Graphics.hpp>
 #include <cmath>
@@ -8,16 +9,16 @@
 
 namespace {
 	constexpr int CIRCLE_SEGMENTS = 12;
-	constexpr float TWO_PI = 6.28318530717958647692f;
 
-	void appendCircle(sf::VertexArray& array, sf::Vector2f center, float radius, sf::Color color) {
+	void appendCircle(sf::VertexArray& array, Vec2 center, float radius, sf::Color color) {
+		const sf::Vector2f sfCenter{ center.x, center.y };
 		for (int i = 0; i < CIRCLE_SEGMENTS; ++i) {
-			const float angle0 = TWO_PI * static_cast<float>(i) / CIRCLE_SEGMENTS;
-			const float angle1 = TWO_PI * static_cast<float>(i + 1) / CIRCLE_SEGMENTS;
+			const float angle0 = 2.0f * PI * static_cast<float>(i) / CIRCLE_SEGMENTS;
+			const float angle1 = 2.0f * PI * static_cast<float>(i + 1) / CIRCLE_SEGMENTS;
 			const sf::Vertex vertices[3] = {
-				sf::Vertex{ center, color },
-				sf::Vertex{ { center.x + radius * std::cos(angle0), center.y + radius * std::sin(angle0) }, color },
-				sf::Vertex{ { center.x + radius * std::cos(angle1), center.y + radius * std::sin(angle1) }, color }
+				sf::Vertex{ sfCenter, color },
+				sf::Vertex{ { sfCenter.x + radius * std::cos(angle0), sfCenter.y + radius * std::sin(angle0) }, color },
+				sf::Vertex{ { sfCenter.x + radius * std::cos(angle1), sfCenter.y + radius * std::sin(angle1) }, color }
 			};
 			for (const auto& vertex : vertices) {
 				array.append(vertex);
@@ -35,6 +36,7 @@ Renderer::Renderer(sf::RenderWindow& window, Simulation& simulation)
 
 	organismCenters.setPrimitiveType(sf::PrimitiveType::Triangles);
 	cells.setPrimitiveType(sf::PrimitiveType::Triangles);
+	foods.setPrimitiveType(sf::PrimitiveType::Triangles);
 }
 
 void Renderer::render() {
@@ -42,6 +44,14 @@ void Renderer::render() {
 
 	organismCenters.clear();
 	cells.clear();
+	foods.clear();
+
+	for (const auto& food : simulation.getWorld().getFoods()) {
+		if (food && food->isAlive()) {
+			appendCircle(foods, food->getPosition(), food->getRadius(),
+				sf::Color(255, 220, 80, 180));
+		}
+	}
 
 	for (const auto& organism : simulation.getWorld().getOrganisms()) {
 		if (!organism->isAlive()) {
@@ -51,11 +61,13 @@ void Renderer::render() {
 			sf::Color(255, 255, 255, 70));
 		for (const auto& cell : organism->getCells()) {
 			if (cell->isAlive()) {
-				appendCircle(cells, cell->getPosition(), cell->getRadius(), cell->getColor());
+				appendCircle(cells, cell->getPosition(), cell->getRadius(),
+					sf::Color(120, 220, 120));
 			}
 		}
 	}
 
+	window.draw(foods);
 	window.draw(organismCenters);
 	window.draw(cells);
 

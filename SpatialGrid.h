@@ -4,7 +4,8 @@
 #include <cmath>
 #include <utility>
 #include <vector>
-#include <SFML/Graphics.hpp>
+
+#include "Utils.h"
 
 namespace spatial_grid_detail {
 	inline int wrapCellIndex(int value, int count) {
@@ -48,13 +49,13 @@ public:
 	}
 
 	template<typename Func>
-	void forEachInRadius(sf::Vector2f position, float radius, Func&& func) const {
+	void forEachInRadius(Vec2 position, float radius, Func&& func) const {
 		forEachInRadius(position, radius,
 			[](const T*) { return true; }, std::forward<Func>(func));
 	}
 
 	template<typename Pred, typename Func>
-	void forEachInRadius(sf::Vector2f position, float radius, Pred accept, Func&& func) const {
+	void forEachInRadius(Vec2 position, float radius, Pred accept, Func&& func) const {
 		const int minCellX = static_cast<int>(std::floor((position.x - radius) / cellSize));
 		const int maxCellX = static_cast<int>(std::floor((position.x + radius) / cellSize));
 		const int minCellY = static_cast<int>(std::floor((position.y - radius) / cellSize));
@@ -73,7 +74,7 @@ public:
 					if (!object->isAlive() || !accept(object)) {
 						continue;
 					}
-					const sf::Vector2f objectPosition = object->getPosition();
+					const Vec2 objectPosition = object->getPosition();
 					float dx = std::fabs(objectPosition.x - position.x);
 					dx = std::min(dx, width - dx);
 					float dy = std::fabs(objectPosition.y - position.y);
@@ -87,12 +88,12 @@ public:
 		}
 	}
 
-	T* nearest(sf::Vector2f position, float maxDistance) const {
+	T* nearest(Vec2 position, float maxDistance) const {
 		return nearest(position, maxDistance, [](const T*) { return true; });
 	}
 
 	template<typename Pred>
-	T* nearest(sf::Vector2f position, float maxDistance, Pred accept) const {
+	T* nearest(Vec2 position, float maxDistance, Pred accept) const {
 		T* best = nullptr;
 		float bestDistanceSquared = maxDistance * maxDistance;
 
@@ -134,7 +135,7 @@ public:
 					if (!object->isAlive() || !accept(object)) {
 						continue;
 					}
-					const sf::Vector2f objectPosition = object->getPosition();
+					const Vec2 objectPosition = object->getPosition();
 					float dx = std::fabs(objectPosition.x - position.x);
 					dx = std::min(dx, width - dx);
 					float dy = std::fabs(objectPosition.y - position.y);
@@ -159,7 +160,7 @@ private:
 		return spatial_grid_detail::wrapCellIndex(static_cast<int>(std::floor(y / cellSize)), gridHeight);
 	}
 
-	int cellIndex(sf::Vector2f position) const {
+	int cellIndex(Vec2 position) const {
 		return cellY(position.y) * gridWidth + cellX(position.x);
 	}
 };

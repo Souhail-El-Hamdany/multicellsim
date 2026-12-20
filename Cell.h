@@ -1,34 +1,44 @@
 #pragma once
 
 #include <SFML/Graphics.hpp>
+#include "Food.h"
+#include "SpatialGrid.h"
+#include "Utils.h"
 
-class Cell {
+class Cell { // Cell color is determined by kind (unordered map)
 private:
-	sf::Vector2f localOffset;
-	sf::Vector2f position;
-	float radius;
-	sf::Color color;
+	Vec2 polarCoords; // organism-local polar coords: x = angle radians, y = range from organism center
+	Vec2 position; // absolute position in world coordinates
+	Vec2 senses; // sensory capabilities: x = sense range, y = field-of-view angle in radians
+	float heading;
+	float radius; // radius can impact energy consumption/production/collisions
 	float energy;
 	bool alive;
+	float halfFOVcos;
 
 public:
-	Cell(sf::Vector2f localOffset, float radius, sf::Color color);
+	Cell(Vec2 localOffset, float radius);
 
-	sf::Vector2f getLocalOffset() const { return localOffset; }
-	void setLocalOffset(sf::Vector2f offset) { localOffset = offset; }
+	Vec2 getPolarCoords() const { return polarCoords; }
+	void setPolarCoords(Vec2 newPolarCoords) { polarCoords = newPolarCoords; }
 
-	sf::Vector2f getPosition() const { return position; }
-	void setPosition(sf::Vector2f newPosition) { position = newPosition; }
+	Vec2 getPosition() const { return position; }
+	void setPosition(Vec2 newPosition) { position = newPosition; }
 
 	float getRadius() const { return radius; }
 	void setRadius(float newRadius) { radius = newRadius; }
 
-	sf::Color getColor() const { return color; }
-	void setColor(sf::Color newColor) { color = newColor; }
-
 	float getEnergy() const { return energy; }
 	void setEnergy(float newEnergy) { energy = newEnergy; }
 
+	float gainEnergy(float amount, float maxEnergy);
+	float consumeFood(Food* food, float maxEnergy);
+
+	bool isInVision(Vec2 target, float worldWidth, float worldHeight) const;
+	Food* senseFood(SpatialGrid<Food>& foodGrid, float worldWidth, float worldHeight) const;
+
 	bool isAlive() const { return alive; }
 	void die() { alive = false; }
+
+	bool canConsume() const { return alive; } // TODO: check specialization percentages later
 };

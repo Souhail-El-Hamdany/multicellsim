@@ -5,20 +5,28 @@
 #include <vector>
 
 #include "Cell.h"
+#include "Food.h"
+#include "Genome.h"
+#include "Utils.h"
 
 class World;
 
 class Organism {
 private:
 	std::vector<std::unique_ptr<Cell>> cells;
-	sf::Vector2f position;
+	Vec2 position;
 	float orientation;
 	bool alive;
+	Genome genome;
+	Food* targetFood;
 
 	void syncCellPositions();
+	template<typename Func>
+	Cell* closestCellTo(Vec2 target, const World& world, Func predicate) const;
+	void wander(float deltaTime, World& world);
 
 public:
-	Organism(sf::Vector2f position = sf::Vector2f(0.0f, 0.0f), float orientation = 0.0f);
+	Organism(Vec2 position = Vec2(0.0f, 0.0f), float orientation = 0.0f);
 
 	void update(float deltaTime, World& world);
 	void addCell(std::unique_ptr<Cell> cell);
@@ -26,15 +34,17 @@ public:
 	const std::vector<std::unique_ptr<Cell>>& getCells() const { return cells; }
 	size_t getCellCount() const { return cells.size(); }
 
-	sf::Vector2f getPosition() const { return position; }
-	void setPosition(sf::Vector2f newPosition);
-	sf::Vector2f getCenterOfMass() const;
+	Vec2 getPosition() const { return position; }
+	void setPosition(Vec2 newPosition);
+	Vec2 getCenterOfMass() const;
 
 	float getOrientation() const { return orientation; }
 	void setOrientation(float newOrientation);
 
 	bool isAlive() const { return alive; }
 	void die() { alive = false; }
+
+	Food* seekFood(World& world);
 
 	float getTotalEnergy() const;
 };

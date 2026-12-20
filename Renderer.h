@@ -14,6 +14,7 @@ private:
 	bool fontLoaded = false;
 	sf::VertexArray organismCenters;
 	sf::VertexArray cells;
+	sf::VertexArray foods;
 
 public:
 	Renderer(sf::RenderWindow& window, Simulation& simulation);
