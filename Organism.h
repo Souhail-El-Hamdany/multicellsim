@@ -20,6 +20,7 @@ private:
 	Genome genome;
 	Food* targetFood;
 	float age = 0.0f;
+	float reproductionCooldown = 0.0f;
 
 	void syncCellPositions();
 	template<typename Func>
@@ -28,7 +29,7 @@ private:
 	float metabolize(float deltaTime);
 
 public:
-	Organism(Vec2 position = Vec2(0.0f, 0.0f), float orientation = 0.0f);
+	Organism(Vec2 position = Vec2(0.0f, 0.0f), float orientation = 0.0f, const Genome& genome = Genome());
 
 	void update(float deltaTime, World& world);
 	void addCell(std::unique_ptr<Cell> cell);
@@ -44,10 +45,19 @@ public:
 	float getOrientation() const { return orientation; }
 	void setOrientation(float newOrientation);
 
+	float getAge() const { return age; }
+	void setAge(float newAge) { age = newAge; }
+
 	bool isAlive() const { return alive; }
 	void die();
 
 	Food* seekFood(World& world);
 
 	float getTotalEnergy() const;
+	float burnEnergy(float amount);
+
+	const Genome& getGenome() const { return genome; }
+	bool canReproduce() const;
+	void createOffspring(World& world);
+
 };

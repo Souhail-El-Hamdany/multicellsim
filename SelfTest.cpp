@@ -194,17 +194,153 @@ void testFoodSystem() {
 		MulticellConfig::FOOD_ENERGY, MulticellConfig::FOOD_RADIUS));
 	world.addOrganism(std::make_unique<Organism>(Vec2(100.0f, 100.0f)));
 
-	world.update(1.0f / 60.0f);
+	const float dt = 1.0f / 60.0f;
+	world.update(dt);
 	const MulticellStats stats = world.getStats();
 	check(stats.foodCount == MulticellConfig::TARGET_FOOD_COUNT,
 		"food: consumed food removed and target restored");
 	check(stats.organismCount == 1 && stats.totalCellCount == 1,
 		"food: organism remains unicellular");
 
-	const float expectedEnergy = MulticellConfig::INITIAL_CELL_ENERGY + MulticellConfig::FOOD_ENERGY;
+	const float expectedEnergy = MulticellConfig::INITIAL_CELL_ENERGY + MulticellConfig::FOOD_ENERGY -
+		MulticellConfig::CELL_METABOLISM_RATE * dt;
 	const float actualEnergy = world.getOrganisms().front()->getTotalEnergy();
 	check(std::fabs(actualEnergy - expectedEnergy) < 0.001f,
 		"food: energy transferred from food to cell");
+}
+
+void testMetabolismAndMortality() {
+	std::cout << "-- Metabolism, starvation, and mortality --" << std::endl;
+	constexpr float dt = 1.0f / 60.0f;
+
+	Cell cell(Vec2(0.0f, 0.0f), MulticellConfig::CELL_RADIUS);
+	cell.setEnergy(0.001f);
+	const float burned = cell.metabolize(1.0f);
+	check(std::fabs(burned - 0.001f) < 0.0001f && cell.getEnergy() == 0.0f && !cell.isAlive(),
+		"cell: metabolism clamps at zero and dies");
+
+	World emptyWorld(800.0f, 800.0f);
+	emptyWorld.reset(9u);
+
+	auto starving = makeOrganism(Vec2(100.0f, 100.0f));
+	starving->getCells()[0]->setEnergy(MulticellConfig::CELL_METABOLISM_RATE * dt * 0.5f);
+	starving->update(dt, emptyWorld);
+	check(!starving->isAlive(), "organism: dies when metabolism exceeds energy");
+
+	auto elder = makeOrganism(Vec2(200.0f, 200.0f));
+	elder->getCells()[0]->setEnergy(50.0f);
+	elder->setAge(MulticellConfig::MAX_AGE_SECONDS - dt);
+	elder->update(dt, emptyWorld);
+	check(!elder->isAlive(), "organism: dies at max age");
+
+	auto survivor = makeOrganism(Vec2(300.0f, 300.0f));
+	survivor->getCells()[0]->setEnergy(50.0f);
+	survivor->update(dt, emptyWorld);
+	check(survivor->isAlive(), "organism: survives metabolism with sufficient energy");
+	check(std::fabs(survivor->getTotalEnergy() -
+		(50.0f - MulticellConfig::CELL_METABOLISM_RATE * dt)) < 0.001f,
+		"organism: metabolism reduces energy once per tick");
+
+	World world(800.0f, 800.0f);
+	world.reset(4u);
+	auto doomed = makeOrganism(Vec2(400.0f, 400.0f));
+	doomed->getCells()[0]->setEnergy(0.001f);
+	world.addOrganism(std::move(doomed));
+	world.update(dt);
+	const MulticellStats stats = world.getStats();
+	check(stats.organismCount == 0 && stats.deaths == 1,
+		"world: starved organism swept after update");
+}
+
+void testReproduction() {
+	std::cout << "-- Asexual reproduction --" << std::endl;
+	constexpr float dt = 1.0f / 60.0f;
+
+	World emptyWorld(800.0f, 800.0f);
+	emptyWorld.reset(5u);
+	auto poor = makeOrganism(Vec2(50.0f, 50.0f));
+	poor->getCells()[0]->setEnergy(MulticellConfig::REPRODUCTION_ENERGY_THRESHOLD - 1.0f);
+	const float poorEnergy = poor->getTotalEnergy();
+	poor->createOffspring(emptyWorld);
+	check(emptyWorld.getPopulation() == 0 && std::fabs(poor->getTotalEnergy() - poorEnergy) < 0.001f,
+		"repro: below energy threshold cannot reproduce");
+
+	World world(800.0f, 800.0f);
+	world.reset(6u);
+	auto parent = makeOrganism(Vec2(100.0f, 100.0f));
+	parent->getCells()[0]->setEnergy(MulticellConfig::REPRODUCTION_ENERGY_THRESHOLD + 5.0f);
+	world.addOrganism(std::move(parent));
+	Organism* parentPtr = world.getOrganisms().back().get();
+	const float parentEnergy = parentPtr->getTotalEnergy();
+	parentPtr->createOffspring(world);
+	const float expectedParentEnergy = parentEnergy - MulticellConfig::REPRODUCTION_COST;
+	check(std::fabs(parentPtr->getTotalEnergy() - expectedParentEnergy) < 0.001f,
+		"repro: parent pays reproduction cost");
+	check(world.getPopulation() == 2, "repro: offspring is queued before queue processing");
+	parentPtr->createOffspring(world);
+	check(world.getPopulation() == 2 &&
+		std::fabs(parentPtr->getTotalEnergy() - expectedParentEnergy) < 0.001f,
+		"repro: cooldown blocks immediate second birth");
+	world.update(dt);
+	const MulticellStats stats = world.getStats();
+	check(stats.births == 1 && stats.organismCount == 2,
+		"repro: offspring added after queue processing");
+	Organism* child = nullptr;
+	for (const auto& organism : world.getOrganisms()) {
+		if (organism.get() != parentPtr) {
+			child = organism.get();
+		}
+	}
+	check(child != nullptr, "repro: child organism exists");
+	if (child) {
+		check(std::fabs(child->getTotalEnergy() - MulticellConfig::OFFSPRING_ENERGY) < 0.001f,
+			"repro: child starts with offspring energy");
+		const Vec2 childPos = child->getPosition();
+		check(childPos.x >= 0.0f && childPos.x < world.getWidth() &&
+			childPos.y >= 0.0f && childPos.y < world.getHeight(),
+			"repro: child position wrapped inside world");
+		const float distSq = toroidalDistanceSquared(childPos, parentPtr->getPosition(),
+			world.getWidth(), world.getHeight());
+		const float maxDist = MulticellConfig::REPRODUCTION_RADIUS + 2.0f;
+		const float minDist = std::max(0.0f, MulticellConfig::MIN_SPAWN_DISTANCE - 2.0f);
+		check(distSq <= maxDist * maxDist && distSq >= minDist * minDist,
+			"repro: child spawned near parent");
+	}
+
+	World cappedWorld(800.0f, 800.0f);
+	cappedWorld.reset(7u);
+	for (int i = 0; i < MulticellConfig::MAX_POPULATION; ++i) {
+		cappedWorld.addOrganism(makeOrganism(Vec2(10.0f + static_cast<float>(i), 20.0f)));
+	}
+	auto breeder = makeOrganism(Vec2(700.0f, 700.0f));
+	breeder->getCells()[0]->setEnergy(MulticellConfig::REPRODUCTION_ENERGY_THRESHOLD + 5.0f);
+	const float breederEnergy = breeder->getTotalEnergy();
+	breeder->createOffspring(cappedWorld);
+	check(cappedWorld.getPopulation() == MulticellConfig::MAX_POPULATION &&
+		std::fabs(breeder->getTotalEnergy() - breederEnergy) < 0.001f,
+		"repro: population cap blocks offspring");
+
+	World detA(800.0f, 800.0f);
+	World detB(800.0f, 800.0f);
+	detA.reset(11u);
+	detB.reset(11u);
+	auto detParentA = makeOrganism(Vec2(120.0f, 120.0f));
+	detParentA->getCells()[0]->setEnergy(MulticellConfig::REPRODUCTION_ENERGY_THRESHOLD + 5.0f);
+	detA.addOrganism(std::move(detParentA));
+	auto detParentB = makeOrganism(Vec2(120.0f, 120.0f));
+	detParentB->getCells()[0]->setEnergy(MulticellConfig::REPRODUCTION_ENERGY_THRESHOLD + 5.0f);
+	detB.addOrganism(std::move(detParentB));
+	detA.getOrganisms()[0]->createOffspring(detA);
+	detB.getOrganisms()[0]->createOffspring(detB);
+	detA.update(dt);
+	detB.update(dt);
+	bool deterministic = detA.getOrganisms().size() == detB.getOrganisms().size();
+	for (size_t i = 0; deterministic && i < detA.getOrganisms().size(); ++i) {
+		const Vec2 a = detA.getOrganisms()[i]->getPosition();
+		const Vec2 b = detB.getOrganisms()[i]->getPosition();
+		deterministic = std::fabs(a.x - b.x) < 0.0001f && std::fabs(a.y - b.y) < 0.0001f;
+	}
+	check(deterministic, "repro: same seed produces identical offspring placement");
 }
 
 void testSimulationFixedStep() {
@@ -237,6 +373,8 @@ int runAll() {
 	testDeterministicRandom();
 	testDataLogger();
 	testFoodSystem();
+	testMetabolismAndMortality();
+	testReproduction();
 	testSimulationFixedStep();
 	std::cout << "===============================\n";
 	if (failures == 0) {

@@ -51,6 +51,16 @@ float Cell::metabolize(float deltaTime) {
 	return burned;
 }
 
+float Cell::burnEnergy(float amount) {
+	if (!alive) {
+		return 0.0f;
+	}
+	const float available = std::max(0.0f, energy);
+	const float burned = std::min(std::max(0.0f, amount), available);
+	energy = available - burned;
+	return burned;
+}
+
 bool Cell::isInVision(Vec2 target, float worldWidth, float worldHeight) const {
 	const Vec2 delta = toroidalDelta(position, target, worldWidth, worldHeight);
 	const float distanceSquared = delta.lengthSquared();

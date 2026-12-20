@@ -41,6 +41,7 @@ public:
 
 	std::mt19937& getRng() { return rng; }
 	Vec2 randomPosition();
+	Vec2 randomPosition(Vec2 origin, float minDistance, float maxDistance);
 
 	float getWidth() const { return width; }
 	float getHeight() const { return height; }
@@ -62,4 +63,7 @@ public:
 
 	SpatialGrid<Food>& getFoodGrid() { return foodGrid; }
 	SpatialGrid<Organism>& getOrganismGrid() { return organismGrid; }
+
+	size_t getPopulation() const { return organisms.size() + pendingAdditions.size() - pendingRemovals.size(); }
+	Vec2 wrapPosition(const Vec2& pos) const;
 };

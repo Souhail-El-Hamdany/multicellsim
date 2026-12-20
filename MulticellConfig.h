@@ -26,4 +26,12 @@ namespace MulticellConfig {
 
 	inline constexpr float CELL_METABOLISM_RATE = 0.5f; // energy per second per alive cell
 	inline constexpr float MAX_AGE_SECONDS = 100.0f;
+
+	inline constexpr float REPRODUCTION_COST = 50.0f;
+	inline constexpr float REPRODUCTION_ENERGY_THRESHOLD = 75.0f;
+	inline constexpr float REPRODUCTION_RADIUS = 10.0f;
+	inline constexpr float MIN_SPAWN_DISTANCE = 8.0f;
+	inline constexpr float OFFSPRING_ENERGY = 20.0f;
+	inline constexpr int MAX_POPULATION = 100;
+	inline constexpr float REPRODUCTION_COOLDOWN = 5.0f;
 }

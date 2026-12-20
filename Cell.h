@@ -34,6 +34,7 @@ public:
 	float gainEnergy(float amount, float maxEnergy);
 	float consumeFood(Food* food, float maxEnergy);
 	float metabolize(float deltaTime);
+	float burnEnergy(float amount);
 
 	bool isInVision(Vec2 target, float worldWidth, float worldHeight) const;
 	Food* senseFood(SpatialGrid<Food>& foodGrid, float worldWidth, float worldHeight) const;

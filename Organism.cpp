@@ -3,12 +3,13 @@
 #include "Utils.h"
 #include "World.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <random>
 
-Organism::Organism(Vec2 position, float orientation)
-	: position(position), orientation(orientation), alive(true), targetFood(nullptr) {
+Organism::Organism(Vec2 position, float orientation, const Genome& genome)
+	: position(position), orientation(orientation), alive(true), targetFood(nullptr), genome(genome) {
 	cells.reserve(1);
 	addCell(std::make_unique<Cell>(Vec2(0.0f, 0.0f), MulticellConfig::CELL_RADIUS));
 }
@@ -40,6 +41,13 @@ void Organism::update(float deltaTime, World& world) {
 	if (getTotalEnergy() <= 0.0f) {
 		die();
 		return;
+	}
+
+	if (reproductionCooldown > 0.0f) {
+		reproductionCooldown = std::max(0.0f, reproductionCooldown - deltaTime);
+	}
+	else if (canReproduce()) {
+		createOffspring(world);
 	}
 
 	if (!targetFood || !targetFood->isAlive()) {
@@ -151,6 +159,22 @@ float Organism::getTotalEnergy() const {
 	return total;
 }
 
+float Organism::burnEnergy(float amount) {
+	float remaining = std::max(0.0f, amount);
+	float spent = 0.0f;
+	for (auto& cell : cells) {
+		if (!cell || !cell->isAlive() || remaining <= 0.0f) {
+			continue;
+		}
+		const float before = cell->getEnergy();
+		cell->burnEnergy(remaining);
+		const float used = before - cell->getEnergy();
+		spent += used;
+		remaining -= used;
+	}
+	return spent;
+}
+
 size_t Organism::getAliveCellCount() const {
 	size_t count = 0;
 	for (const auto& cell : cells) {
@@ -199,4 +223,34 @@ Food* Organism::seekFood(World& world) {
 		}
 	}
 	return closestFood;
+}
+
+bool Organism::canReproduce() const {
+	return alive && getTotalEnergy() >= MulticellConfig::REPRODUCTION_ENERGY_THRESHOLD &&
+		reproductionCooldown <= 0.0f;
+}
+
+void Organism::createOffspring(World& world) {
+	if (!canReproduce()) {
+		return;
+	}
+
+	if (world.getPopulation() >= MulticellConfig::MAX_POPULATION) {
+		return;
+	}
+
+	const Vec2 nearParent = world.randomPosition(position,
+		MulticellConfig::MIN_SPAWN_DISTANCE, MulticellConfig::REPRODUCTION_RADIUS);
+	const Vec2 newPosition = world.wrapPosition(nearParent);
+	const float newOrientation = std::uniform_real_distribution<float>(0.0f, 2.0f * PI)(world.getRng());
+	auto child = std::make_unique<Organism>(newPosition, newOrientation, genome);
+	for (auto& cell : child->cells) {
+		if (cell && cell->isAlive()) {
+			cell->setEnergy(MulticellConfig::OFFSPRING_ENERGY);
+		}
+	}
+	world.queueOrganismForAddition(std::move(child));
+
+	reproductionCooldown = MulticellConfig::REPRODUCTION_COOLDOWN;
+	burnEnergy(MulticellConfig::REPRODUCTION_COST);
 }

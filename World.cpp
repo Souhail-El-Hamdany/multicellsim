@@ -35,6 +35,15 @@ Vec2 World::randomPosition() {
 	return Vec2(xDist(rng), yDist(rng));
 }
 
+Vec2 World::randomPosition(Vec2 origin, float minDistance, float maxDistance) {
+	std::uniform_real_distribution<float> angleDist(0.0f, 2.0f * PI);
+	const float lo = std::min(minDistance, maxDistance);
+	const float hi = std::max(minDistance, maxDistance);
+	const float angle = angleDist(rng);
+	const float distance = std::uniform_real_distribution<float>(lo, hi)(rng);
+	return Vec2(origin.x + distance * std::cos(angle), origin.y + distance * std::sin(angle));
+}
+
 void World::update(float deltaTime) {
 	updateFood();
 	foodGrid.rebuildGrid(foods);
@@ -203,4 +212,12 @@ void World::updateFood() {
 		addFood(std::make_unique<Food>(randomPosition(), MulticellConfig::FOOD_ENERGY, MulticellConfig::FOOD_RADIUS));
 		++aliveFood;
 	}
+}
+
+Vec2 World::wrapPosition(const Vec2& pos) const {
+	auto wrapAxis = [](float value, float extent) {
+		value = std::fmod(value, extent);
+		return value < 0.0f ? value + extent : value;
+	};
+	return Vec2(wrapAxis(pos.x, width), wrapAxis(pos.y, height));
 }
