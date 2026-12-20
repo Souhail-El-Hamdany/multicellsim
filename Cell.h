@@ -29,10 +29,11 @@ public:
 	void setRadius(float newRadius) { radius = newRadius; }
 
 	float getEnergy() const { return energy; }
-	void setEnergy(float newEnergy) { energy = newEnergy; }
+	void setEnergy(float newEnergy) { energy = newEnergy < 0.0f ? 0.0f : newEnergy; }
 
 	float gainEnergy(float amount, float maxEnergy);
 	float consumeFood(Food* food, float maxEnergy);
+	float metabolize(float deltaTime);
 
 	bool isInVision(Vec2 target, float worldWidth, float worldHeight) const;
 	Food* senseFood(SpatialGrid<Food>& foodGrid, float worldWidth, float worldHeight) const;

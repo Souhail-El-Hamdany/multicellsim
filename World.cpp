@@ -161,7 +161,7 @@ MulticellStats World::getStats() const {
 			continue;
 		}
 
-		const int cellCount = static_cast<int>(organism->getCellCount());
+		const int cellCount = static_cast<int>(organism->getAliveCellCount());
 		++stats.organismCount;
 		stats.totalCellCount += cellCount;
 		stats.maxCellsPerOrganism = std::max(stats.maxCellsPerOrganism, cellCount);
@@ -174,7 +174,9 @@ MulticellStats World::getStats() const {
 
 		totalOrganismEnergy += organism->getTotalEnergy();
 		for (const auto& cell : organism->getCells()) {
-			totalCellEnergy += cell->getEnergy();
+			if (cell && cell->isAlive()) {
+				totalCellEnergy += cell->getEnergy();
+			}
 		}
 	}
 

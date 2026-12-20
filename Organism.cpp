@@ -13,8 +13,31 @@ Organism::Organism(Vec2 position, float orientation)
 	addCell(std::make_unique<Cell>(Vec2(0.0f, 0.0f), MulticellConfig::CELL_RADIUS));
 }
 
+float Organism::metabolize(float deltaTime) {
+	float totalBurned = 0.0f;
+	for (auto& cell : cells) {
+		if (cell && cell->isAlive()) {
+			totalBurned += cell->metabolize(deltaTime);
+		}
+	}
+	return totalBurned;
+}
+
 void Organism::update(float deltaTime, World& world) {
+	if (!alive) {
+		return;
+	}
 	if (cells.empty()) {
+		die();
+		return;
+	}
+	metabolize(deltaTime);
+	age += deltaTime;
+	if (age >= MulticellConfig::MAX_AGE_SECONDS) {
+		die();
+		return;
+	}
+	if (getTotalEnergy() <= 0.0f) {
 		die();
 		return;
 	}
@@ -121,9 +144,31 @@ void Organism::syncCellPositions() {
 float Organism::getTotalEnergy() const {
 	float total = 0.0f;
 	for (const auto& cell : cells) {
-		total += cell->getEnergy();
+		if (cell && cell->isAlive()) {
+			total += cell->getEnergy();
+		}
 	}
 	return total;
+}
+
+size_t Organism::getAliveCellCount() const {
+	size_t count = 0;
+	for (const auto& cell : cells) {
+		if (cell && cell->isAlive()) {
+			++count;
+		}
+	}
+	return count;
+}
+
+void Organism::die() {
+	alive = false;
+	targetFood = nullptr;
+	for (auto& cell : cells) {
+		if (cell) {
+			cell->die();
+		}
+	}
 }
 
 Food* Organism::seekFood(World& world) {

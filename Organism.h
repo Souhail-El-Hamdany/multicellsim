@@ -19,11 +19,13 @@ private:
 	bool alive;
 	Genome genome;
 	Food* targetFood;
+	float age = 0.0f;
 
 	void syncCellPositions();
 	template<typename Func>
 	Cell* closestCellTo(Vec2 target, const World& world, Func predicate) const;
 	void wander(float deltaTime, World& world);
+	float metabolize(float deltaTime);
 
 public:
 	Organism(Vec2 position = Vec2(0.0f, 0.0f), float orientation = 0.0f);
@@ -33,6 +35,7 @@ public:
 
 	const std::vector<std::unique_ptr<Cell>>& getCells() const { return cells; }
 	size_t getCellCount() const { return cells.size(); }
+	size_t getAliveCellCount() const;
 
 	Vec2 getPosition() const { return position; }
 	void setPosition(Vec2 newPosition);
@@ -42,7 +45,7 @@ public:
 	void setOrientation(float newOrientation);
 
 	bool isAlive() const { return alive; }
-	void die() { alive = false; }
+	void die();
 
 	Food* seekFood(World& world);
 

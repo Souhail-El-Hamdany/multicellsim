@@ -23,4 +23,7 @@ namespace MulticellConfig {
 	inline constexpr float CELL_FIELD_OF_VIEW = 6.2831853f; // full circle until specialization exists
 	inline constexpr float MOVEMENT_SPEED = 80.0f;
 	inline constexpr float WANDER_SPEED = 12.0f;
+
+	inline constexpr float CELL_METABOLISM_RATE = 0.5f; // energy per second per alive cell
+	inline constexpr float MAX_AGE_SECONDS = 100.0f;
 }
