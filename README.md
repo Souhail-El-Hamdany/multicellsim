@@ -2,7 +2,7 @@
 
 MulticellSim is a C++20 / SFML evolutionary simulation workspace. The long-term goal is to study whether multicellular organization can emerge from unicellular organisms through inheritance, variation, mutation, environmental pressure, and selection — not by hard-coding multicellular body plans.
 
-The current build is an experimental foundation plus a working unicellular survival loop: organisms sense food, move, eat, metabolize, starve or age out, and reproduce asexually when they have enough energy. It is intentionally incomplete: mutation, inheritance beyond cloning, adhesion, specialization, and organism-level movement mechanics are still being built in phases.
+The current build is an experimental foundation plus a working unicellular survival loop: organisms sense food, move, eat, metabolize, starve or age out, and reproduce asexually when they have enough energy. Heritable cell traits now mutate each generation, and the renderer draws each cell's vision cone. It is intentionally incomplete: adhesion, specialization mechanics, and organism-level movement are still being built in phases.
 
 ## Vision
 
@@ -27,18 +27,22 @@ Implemented foundation:
 - Discrete `Food` entities with finite energy.
 - Unicellular food behavior: cells sense food through the spatial grid, organisms move toward detected food, and food energy is transferred on contact.
 - Metabolism, starvation, and old-age mortality: cells burn energy over time, organisms die at zero energy or `MAX_AGE_SECONDS`, and dead organisms are swept by world queues.
-- Asexual reproduction: high-energy organisms pay `REPRODUCTION_COST`, respect cooldown/population limits, and queue a cloned-genome offspring near the parent with `OFFSPRING_ENERGY`.
+- Asexual reproduction: high-energy organisms pay `REPRODUCTION_COST`, respect cooldown/population limits, and queue an offspring near the parent with `OFFSPRING_ENERGY`.
+- Heritable `CellTraits` (radius, ability specialization percentages, sense range, FOV, metabolism rate) carried in `Genome` and mutated on every reproduction; ability percentages renormalize to sum to 100.
+- Ability gating: `consumerPct` controls whether a cell can eat, `sensorPct` controls whether it can sense food, and `metabolismRate` scales energy burn.
+- Vision-cone rendering: each cell draws a translucent FOV/range cone aligned to its heading (synced to organism orientation).
 - Basic stats/snapshots and CSV output for organism/cell/food counts, births/deaths, and energy averages.
-- SFML renderer for organisms, cells, and food.
-- Built-in self-tests for spatial queries, lifecycle, determinism, CSV logging, fixed-step timing, food determinism/consumption, metabolism/mortality, and reproduction.
+- SFML renderer for organisms, cells, food, and per-cell vision cones.
+- Built-in self-tests for spatial queries, lifecycle, determinism, CSV logging, fixed-step timing, food determinism/consumption, metabolism/mortality, reproduction, and genome traits/mutation.
 
 Current biological scope is deliberately narrow:
 
 - Organisms are unicellular: one `Organism` with one `Cell`.
-- Cells have placeholder sense range/FOV plumbing. The default FOV is effectively full-circle so sensing does not block food seeking.
-- Metabolism drains cell energy every tick; organisms die from starvation at zero energy or from `MAX_AGE_SECONDS`.
-- Reproduction is seed-deterministic asexual cloning: the child copies the parent `Genome` placeholder, is paid for by the parent, and receives no mutation yet.
-- There is no mutation, adhesion, differentiation, light/producer mechanics, storage specialization, or motor-force model yet.
+- Cells carry heritable traits: radius, consumer/producer/storage/sensor/motor percentages, sense range, FOV, and metabolism rate. Percentages gate abilities (`consumerPct` → eating, `sensorPct` → food sensing) but producer/storage/motor abilities are not mechanically implemented yet.
+- FOV is derived during mutation from sense range weighted by `sensorPct` (inversely proportional, clamped to a valid cone); founders start with effectively full-circle vision.
+- Metabolism drains cell energy every tick at the cell's trait rate; organisms die from starvation at zero energy or from `MAX_AGE_SECONDS`.
+- Reproduction is seed-deterministic asexual reproduction with mutation: the child inherits a mutated copy of the parent's `Genome`, pays nothing itself, and the parent pays `REPRODUCTION_COST`.
+- There is no adhesion, differentiation, light/producer mechanics, storage specialization, or motor-force model yet.
 
 ## Project layout
 
@@ -47,7 +51,7 @@ Current biological scope is deliberately narrow:
 - `Organism.h/.cpp` — owns cells, movement target state, food seeking, toroidal movement, metabolism, consumption, and reproduction.
 - `Cell.h/.cpp` — local polar placement, world position cache, radius, energy, metabolism, sensing/FOV helpers.
 - `Food.h/.cpp` — passive food particle.
-- `Genome.h` — placeholder inheritable trait struct cloned by offspring.
+- `Genome.h` — `Genome` holding a `CellTraits` struct (ability percentages, senses, metabolism) with `mutateCellTraits`; cloned-and-mutated by offspring.
 - `SpatialGrid.h` — generic toroidal uniform grid for neighborhood queries.
 - `Utils.h` — `Vec2`, polar/Cartesian conversion, toroidal delta/distance helpers.
 - `MulticellConfig.h` — world, food, cell, sensing, movement, metabolism, mortality, reproduction, and logging constants.
@@ -116,7 +120,7 @@ avg_organism_energy, avg_cell_energy, avg_cells_per_organism, max_cells_per_orga
 
 The implementation is organized into research phases. Each phase should establish a measurable baseline before adding more complexity.
 
-- Phase 1 — Unicellular baseline: food, movement, metabolism, mortality, and asexual reproduction are implemented; remaining work is inheritance/mutation, population/genome stats, and baseline experiments.
+- Phase 1 — Unicellular baseline: food, movement, metabolism, mortality, asexual reproduction, heritable traits, and mutation are implemented; remaining work is population/genome stats and baseline experiments.
 - Phase 2 — Environmental energy sources: food distribution experiments and producer/light mechanics.
 - Phase 3 — Genetic architecture: scalable genome representation and mutation/crossover strategy.
 - Phase 4 — Cell division and adhesion: cellular aggregates, attachment rules, stability.

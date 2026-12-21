@@ -4,6 +4,7 @@
 #include "Utils.h"
 
 #include <SFML/Graphics.hpp>
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -25,6 +26,27 @@ namespace {
 			}
 		}
 	}
+
+	constexpr int CONE_SEGMENTS = 16;
+
+	void appendCone(sf::VertexArray& array, Vec2 center, float heading,
+		float fov, float range, sf::Color color) {
+		const float angle = std::clamp(fov, 0.0f, 2.0f * PI);
+		const float halfAngle = angle * 0.5f;
+		const sf::Vector2f sfCenter{ center.x, center.y };
+		for (int i = 0; i < CONE_SEGMENTS; ++i) {
+			const float angle0 = heading - halfAngle + angle * static_cast<float>(i) / CONE_SEGMENTS;
+			const float angle1 = heading - halfAngle + angle * static_cast<float>(i + 1) / CONE_SEGMENTS;
+			const sf::Vertex vertices[3] = {
+				sf::Vertex{ sfCenter, color },
+				sf::Vertex{ { sfCenter.x + range * std::cos(angle0), sfCenter.y + range * std::sin(angle0) }, color },
+				sf::Vertex{ { sfCenter.x + range * std::cos(angle1), sfCenter.y + range * std::sin(angle1) }, color }
+			};
+			for (const auto& vertex : vertices) {
+				array.append(vertex);
+			}
+		}
+	}
 }
 
 Renderer::Renderer(sf::RenderWindow& window, Simulation& simulation)
@@ -37,6 +59,7 @@ Renderer::Renderer(sf::RenderWindow& window, Simulation& simulation)
 	organismCenters.setPrimitiveType(sf::PrimitiveType::Triangles);
 	cells.setPrimitiveType(sf::PrimitiveType::Triangles);
 	foods.setPrimitiveType(sf::PrimitiveType::Triangles);
+	visionCones.setPrimitiveType(sf::PrimitiveType::Triangles);
 }
 
 void Renderer::render() {
@@ -45,6 +68,7 @@ void Renderer::render() {
 	organismCenters.clear();
 	cells.clear();
 	foods.clear();
+	visionCones.clear();
 
 	for (const auto& food : simulation.getWorld().getFoods()) {
 		if (food && food->isAlive()) {
@@ -61,12 +85,18 @@ void Renderer::render() {
 			sf::Color(255, 255, 255, 70));
 		for (const auto& cell : organism->getCells()) {
 			if (cell->isAlive()) {
+				const CellTraits& traits = cell->getTraits();
+				if (traits.sensorPct > 1.0f) {
+					appendCone(visionCones, cell->getPosition(), cell->getHeading(),
+						traits.FOV, traits.senseRange, sf::Color(90, 170, 255, 45));
+				}
 				appendCircle(cells, cell->getPosition(), cell->getRadius(),
 					sf::Color(120, 220, 120));
 			}
 		}
 	}
 
+	window.draw(visionCones);
 	window.draw(foods);
 	window.draw(organismCenters);
 	window.draw(cells);

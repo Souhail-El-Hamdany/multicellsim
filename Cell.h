@@ -4,20 +4,20 @@
 #include "Food.h"
 #include "SpatialGrid.h"
 #include "Utils.h"
+#include "Genome.h"
 
 class Cell { // Cell color is determined by kind (unordered map)
 private:
 	Vec2 polarCoords; // organism-local polar coords: x = angle radians, y = range from organism center
 	Vec2 position; // absolute position in world coordinates
-	Vec2 senses; // sensory capabilities: x = sense range, y = field-of-view angle in radians
+	CellTraits traits;
 	float heading;
-	float radius; // radius can impact energy consumption/production/collisions
 	float energy;
 	bool alive;
 	float halfFOVcos;
 
 public:
-	Cell(Vec2 localOffset, float radius);
+	Cell(Vec2 localOffset, const CellTraits& traits = CellTraits{});
 
 	Vec2 getPolarCoords() const { return polarCoords; }
 	void setPolarCoords(Vec2 newPolarCoords) { polarCoords = newPolarCoords; }
@@ -25,8 +25,11 @@ public:
 	Vec2 getPosition() const { return position; }
 	void setPosition(Vec2 newPosition) { position = newPosition; }
 
-	float getRadius() const { return radius; }
-	void setRadius(float newRadius) { radius = newRadius; }
+	float getRadius() const { return traits.radius; }
+	const CellTraits& getTraits() const { return traits; }
+
+	float getHeading() const { return heading; }
+	void setHeading(float newHeading) { heading = newHeading; }
 
 	float getEnergy() const { return energy; }
 	void setEnergy(float newEnergy) { energy = newEnergy < 0.0f ? 0.0f : newEnergy; }
@@ -42,5 +45,5 @@ public:
 	bool isAlive() const { return alive; }
 	void die() { alive = false; }
 
-	bool canConsume() const { return alive; } // TODO: check specialization percentages later
+	bool canConsume() const;
 };

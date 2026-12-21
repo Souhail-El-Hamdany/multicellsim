@@ -1,3 +1,4 @@
+
 #include "Organism.h"
 #include "MulticellConfig.h"
 #include "Utils.h"
@@ -11,7 +12,7 @@
 Organism::Organism(Vec2 position, float orientation, const Genome& genome)
 	: position(position), orientation(orientation), alive(true), targetFood(nullptr), genome(genome) {
 	cells.reserve(1);
-	addCell(std::make_unique<Cell>(Vec2(0.0f, 0.0f), MulticellConfig::CELL_RADIUS));
+	addCell(std::make_unique<Cell>(Vec2(0.0f, 0.0f), genome.traits));
 }
 
 float Organism::metabolize(float deltaTime) {
@@ -146,6 +147,7 @@ Vec2 Organism::getCenterOfMass() const {
 void Organism::syncCellPositions() {
 	for (auto& cell : cells) {
 		cell->setPosition(position + polarToCartesian(cell->getPolarCoords(), orientation));
+		cell->setHeading(orientation);
 	}
 }
 
@@ -243,7 +245,9 @@ void Organism::createOffspring(World& world) {
 		MulticellConfig::MIN_SPAWN_DISTANCE, MulticellConfig::REPRODUCTION_RADIUS);
 	const Vec2 newPosition = world.wrapPosition(nearParent);
 	const float newOrientation = std::uniform_real_distribution<float>(0.0f, 2.0f * PI)(world.getRng());
-	auto child = std::make_unique<Organism>(newPosition, newOrientation, genome);
+	Genome childGenome = genome;
+	childGenome.mutateCellTraits(world.getRng());
+	auto child = std::make_unique<Organism>(newPosition, newOrientation, childGenome);
 	for (auto& cell : child->cells) {
 		if (cell && cell->isAlive()) {
 			cell->setEnergy(MulticellConfig::OFFSPRING_ENERGY);
@@ -254,3 +258,4 @@ void Organism::createOffspring(World& world) {
 	reproductionCooldown = MulticellConfig::REPRODUCTION_COOLDOWN;
 	burnEnergy(MulticellConfig::REPRODUCTION_COST);
 }
+

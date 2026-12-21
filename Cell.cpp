@@ -4,15 +4,14 @@
 #include <algorithm>
 #include <cmath>
 
-Cell::Cell(Vec2 localOffset, float radius)
+Cell::Cell(Vec2 localOffset, const CellTraits& traits)
 	: polarCoords(localOffset)
 	, position(polarToCartesian(localOffset))
-	, senses(MulticellConfig::CELL_SENSE_RANGE, MulticellConfig::CELL_FIELD_OF_VIEW)
+	, traits(traits)
 	, heading(0.0f)
-	, radius(radius)
 	, energy(MulticellConfig::INITIAL_CELL_ENERGY)
 	, alive(true) {
-	halfFOVcos = std::cos(senses.y * 0.5f);
+	halfFOVcos = std::cos(traits.FOV * 0.5f);
 }
 
 float Cell::gainEnergy(float amount, float maxEnergy) {
@@ -40,7 +39,7 @@ float Cell::metabolize(float deltaTime) {
 		return 0.0f;
 	}
 
-	const float cost = MulticellConfig::CELL_METABOLISM_RATE * deltaTime;
+	const float cost = traits.metabolismRate * deltaTime;
 	const float available = std::max(0.0f, energy);
 	const float burned = std::min(cost, available);
 	energy = available - burned;
@@ -64,7 +63,7 @@ float Cell::burnEnergy(float amount) {
 bool Cell::isInVision(Vec2 target, float worldWidth, float worldHeight) const {
 	const Vec2 delta = toroidalDelta(position, target, worldWidth, worldHeight);
 	const float distanceSquared = delta.lengthSquared();
-	const float senseRange = senses.x;
+	const float senseRange = traits.senseRange;
 	if (distanceSquared > senseRange * senseRange) {
 		return false;
 	}
@@ -78,8 +77,15 @@ bool Cell::isInVision(Vec2 target, float worldWidth, float worldHeight) const {
 }
 
 Food* Cell::senseFood(SpatialGrid<Food>& foodGrid, float worldWidth, float worldHeight) const {
-	return foodGrid.nearest(position, senses.x,
+	if (traits.sensorPct <= 1.0f) {
+		return nullptr;
+	}
+	return foodGrid.nearest(position,traits.senseRange,
 		[this, worldWidth, worldHeight](Food* food) {
 			return food->isAlive() && isInVision(food->getPosition(), worldWidth, worldHeight);
 		});
+}
+
+bool Cell::canConsume() const {
+	return traits.consumerPct > 1.0f;
 }

@@ -15,6 +15,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -213,7 +214,9 @@ void testMetabolismAndMortality() {
 	std::cout << "-- Metabolism, starvation, and mortality --" << std::endl;
 	constexpr float dt = 1.0f / 60.0f;
 
-	Cell cell(Vec2(0.0f, 0.0f), MulticellConfig::CELL_RADIUS);
+	CellTraits traits;
+	traits.radius = 4.0f;
+	Cell cell(Vec2(0.0f, 0.0f), traits);
 	cell.setEnergy(0.001f);
 	const float burned = cell.metabolize(1.0f);
 	check(std::fabs(burned - 0.001f) < 0.0001f && cell.getEnergy() == 0.0f && !cell.isAlive(),
@@ -343,6 +346,110 @@ void testReproduction() {
 	check(deterministic, "repro: same seed produces identical offspring placement");
 }
 
+bool traitsEqual(const CellTraits& a, const CellTraits& b) {
+	return std::fabs(a.radius - b.radius) < 0.0001f &&
+		std::fabs(a.consumerPct - b.consumerPct) < 0.0001f &&
+		std::fabs(a.producerPct - b.producerPct) < 0.0001f &&
+		std::fabs(a.storagePct - b.storagePct) < 0.0001f &&
+		std::fabs(a.sensorPct - b.sensorPct) < 0.0001f &&
+		std::fabs(a.motorPct - b.motorPct) < 0.0001f &&
+		std::fabs(a.senseRange - b.senseRange) < 0.0001f &&
+		std::fabs(a.FOV - b.FOV) < 0.0001f &&
+		std::fabs(a.metabolismRate - b.metabolismRate) < 0.0001f;
+}
+
+void testGenomeTraitsAndMutation() {
+	std::cout << "-- Genome traits, inheritance, and mutation --" << std::endl;
+
+	Genome customGenome;
+	customGenome.traits.radius = 2.5f;
+	customGenome.traits.consumerPct = 80.0f;
+	customGenome.traits.sensorPct = 20.0f;
+	customGenome.traits.senseRange = 50.0f;
+	customGenome.traits.metabolismRate = 1.0f;
+
+	auto organism = std::make_unique<Organism>(Vec2(100.0f, 100.0f), 0.0f, customGenome);
+	check(organism->getCellCount() == 1, "traits: organism has one cell");
+	Cell* cell = organism->getCells()[0].get();
+	check(std::fabs(cell->getRadius() - 2.5f) < 0.001f,
+		"traits: cell radius inherited from genome");
+	check(cell->canConsume(), "traits: consumerPct > 0 enables consumption");
+	check(std::fabs(cell->metabolize(1.0f) - customGenome.traits.metabolismRate) < 0.001f,
+		"traits: cell metabolize uses trait rate");
+
+	CellTraits noConsumerTraits = customGenome.traits;
+	noConsumerTraits.consumerPct = 0.0f;
+	Cell disabledCell(Vec2(0.0f, 0.0f), noConsumerTraits);
+	check(!disabledCell.canConsume(), "traits: consumerPct = 0 disables consumption");
+
+	std::mt19937 rng(12345u);
+	Genome mutated = customGenome;
+	for (int i = 0; i < 200; ++i) {
+		mutated.mutateCellTraits(rng);
+	}
+	const CellTraits& t = mutated.traits;
+	const bool percentagesOk =
+		t.consumerPct >= 0.0f && t.consumerPct <= 100.0f &&
+		t.producerPct >= 0.0f && t.producerPct <= 100.0f &&
+		t.storagePct >= 0.0f && t.storagePct <= 100.0f &&
+		t.sensorPct >= 0.0f && t.sensorPct <= 100.0f &&
+		t.motorPct >= 0.0f && t.motorPct <= 100.0f;
+	const float pctSum = t.consumerPct + t.producerPct + t.storagePct + t.sensorPct + t.motorPct;
+	check(percentagesOk && t.radius >= 0.5f && t.radius <= 5.0f &&
+		t.senseRange >= 1.0f && t.senseRange <= 121.0f &&
+		t.FOV >= 0.0f && t.FOV <= 6.2832f &&
+		t.metabolismRate >= 0.1f && t.metabolismRate <= 3.0f,
+		"mutation: traits stay within bounds after 200 mutations");
+	check(std::fabs(pctSum - 100.0f) < 0.01f,
+		"mutation: ability percentages renormalize to 100");
+
+	constexpr float dt = 1.0f / 60.0f;
+	World worldA(800.0f, 800.0f);
+	World worldB(800.0f, 800.0f);
+	worldA.reset(31u);
+	worldB.reset(31u);
+	auto parentA = std::make_unique<Organism>(Vec2(100.0f, 100.0f), 0.0f, customGenome);
+	parentA->getCells()[0]->setEnergy(MulticellConfig::REPRODUCTION_ENERGY_THRESHOLD + 5.0f);
+	worldA.addOrganism(std::move(parentA));
+	auto parentB = std::make_unique<Organism>(Vec2(100.0f, 100.0f), 0.0f, customGenome);
+	parentB->getCells()[0]->setEnergy(MulticellConfig::REPRODUCTION_ENERGY_THRESHOLD + 5.0f);
+	worldB.addOrganism(std::move(parentB));
+	Organism* parentPtrA = worldA.getOrganisms()[0].get();
+	Organism* parentPtrB = worldB.getOrganisms()[0].get();
+	parentPtrA->createOffspring(worldA);
+	parentPtrB->createOffspring(worldB);
+	worldA.update(dt);
+	worldB.update(dt);
+	check(worldA.getOrganisms().size() == 2 && worldB.getOrganisms().size() == 2,
+		"mutation: offspring spawned in both worlds");
+
+	Organism* childA = nullptr;
+	Organism* childB = nullptr;
+	for (const auto& o : worldA.getOrganisms()) {
+		if (o.get() != parentPtrA) childA = o.get();
+	}
+	for (const auto& o : worldB.getOrganisms()) {
+		if (o.get() != parentPtrB) childB = o.get();
+	}
+	check(childA != nullptr && childB != nullptr, "mutation: child organisms identified");
+	if (childA && childB) {
+		const CellTraits& childTraitsA = childA->getGenome().traits;
+		const CellTraits& childTraitsB = childB->getGenome().traits;
+		check(traitsEqual(childTraitsA, childTraitsB),
+			"mutation: same seed produces identical offspring genomes");
+		check(!traitsEqual(childTraitsA, customGenome.traits),
+			"mutation: offspring genome differs from parent");
+		if (!childA->getCells().empty()) {
+			check(std::fabs(childA->getCells()[0]->getRadius() - childTraitsA.radius) < 0.0001f,
+				"mutation: child cell traits match mutated genome");
+		}
+		const float childPctSum = childTraitsA.consumerPct + childTraitsA.producerPct +
+			childTraitsA.storagePct + childTraitsA.sensorPct + childTraitsA.motorPct;
+		check(std::fabs(childPctSum - 100.0f) < 0.01f,
+			"mutation: offspring percentages sum to 100");
+	}
+}
+
 void testSimulationFixedStep() {
 	std::cout << "-- Simulation fixed-step shell --" << std::endl;
 	const std::string path = "multicellsim_selftest_sim.csv";
@@ -375,6 +482,7 @@ int runAll() {
 	testFoodSystem();
 	testMetabolismAndMortality();
 	testReproduction();
+	testGenomeTraitsAndMutation();
 	testSimulationFixedStep();
 	std::cout << "===============================\n";
 	if (failures == 0) {

@@ -15,6 +15,7 @@ private:
 	sf::VertexArray organismCenters;
 	sf::VertexArray cells;
 	sf::VertexArray foods;
+	sf::VertexArray visionCones;
 
 public:
 	Renderer(sf::RenderWindow& window, Simulation& simulation);

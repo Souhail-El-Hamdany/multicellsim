@@ -16,7 +16,6 @@ namespace MulticellConfig {
 	inline constexpr float FOOD_RADIUS = 2.0f;
 	inline constexpr int INITIAL_CREATURE_COUNT = 10;
 
-	inline constexpr float CELL_RADIUS = 4.0f;
 	inline constexpr float INITIAL_CELL_ENERGY = 20.0f;
 	inline constexpr float CELL_MAX_ENERGY = 100.0f;
 	inline constexpr float CELL_SENSE_RANGE = 120.0f;
@@ -25,7 +24,7 @@ namespace MulticellConfig {
 	inline constexpr float WANDER_SPEED = 12.0f;
 
 	inline constexpr float CELL_METABOLISM_RATE = 0.5f; // energy per second per alive cell
-	inline constexpr float MAX_AGE_SECONDS = 100.0f;
+	inline constexpr float MAX_AGE_SECONDS = 50.0f;
 
 	inline constexpr float REPRODUCTION_COST = 50.0f;
 	inline constexpr float REPRODUCTION_ENERGY_THRESHOLD = 75.0f;
