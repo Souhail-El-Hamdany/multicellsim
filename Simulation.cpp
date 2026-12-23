@@ -47,6 +47,16 @@ void Simulation::stepFixed() {
 		snapshot.avgCellEnergy = stats.avgCellEnergy;
 		snapshot.avgCellsPerOrganism = stats.avgCellsPerOrganism;
 		snapshot.maxCellsPerOrganism = stats.maxCellsPerOrganism;
+		snapshot.avgConsumerPct = stats.avgConsumerPct;
+		snapshot.avgMotorPct = stats.avgMotorPct;
+		snapshot.avgProducerPct = stats.avgProducerPct;
+		snapshot.avgSensorPct = stats.avgSensorPct;
+		snapshot.avgStoragePct = stats.avgStoragePct;
+		snapshot.stdDevConsumerPct = stats.stdDevConsumerPct;
+		snapshot.stdDevMotorPct = stats.stdDevMotorPct;
+		snapshot.stdDevProducerPct = stats.stdDevProducerPct;
+		snapshot.stdDevSensorPct = stats.stdDevSensorPct;
+		snapshot.stdDevStoragePct = stats.stdDevStoragePct;
 		logger.logSnapshot(snapshot);
 	}
 }

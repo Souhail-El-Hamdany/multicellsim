@@ -43,3 +43,4 @@ CLAUDE.md
 .gemini/
 .vscode/
 smoke.csv
+exp/

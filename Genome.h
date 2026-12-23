@@ -51,7 +51,7 @@ public:
 
 
         traits.senseRange += std::uniform_real_distribution<float>(-10.0f, 10.0f)(rng);
-        traits.senseRange = std::max(1.0f, std::min(121.0f, traits.senseRange));
+        traits.senseRange = std::max(1.0f, std::min(121.0f * traits.sensorPct / 100.0f, traits.senseRange));
         // normalized ~[0,1.2]: higher range/sensorPct narrows the cone
         float senseRangeNormalized = traits.senseRange * traits.sensorPct / 12000.0f;
         constexpr float TAU = 6.2831853f;

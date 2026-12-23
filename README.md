@@ -31,7 +31,8 @@ Implemented foundation:
 - Heritable `CellTraits` (radius, ability specialization percentages, sense range, FOV, metabolism rate) carried in `Genome` and mutated on every reproduction; ability percentages renormalize to sum to 100.
 - Ability gating: `consumerPct` controls whether a cell can eat, `sensorPct` controls whether it can sense food, and `metabolismRate` scales energy burn.
 - Vision-cone rendering: each cell draws a translucent FOV/range cone aligned to its heading (synced to organism orientation).
-- Basic stats/snapshots and CSV output for organism/cell/food counts, births/deaths, and energy averages.
+- Food particles use deferred erasure: dead food remains allocated for one extra tick so organisms holding raw `Food*` targets can observe `isAlive() == false` before the object is freed (fixes an intermittent use-after-free crash/hang).
+- Basic stats/snapshots and CSV output for organism/cell/food counts, births/deaths, energy averages, and per-ability trait means/stddevs across the cell population.
 - SFML renderer for organisms, cells, food, and per-cell vision cones.
 - Built-in self-tests for spatial queries, lifecycle, determinism, CSV logging, fixed-step timing, food determinism/consumption, metabolism/mortality, reproduction, and genome traits/mutation.
 
@@ -113,14 +114,17 @@ CSV columns currently logged:
 
 ```text
 time, organisms, unicellular, multicellular, cells, food, births, deaths,
-avg_organism_energy, avg_cell_energy, avg_cells_per_organism, max_cells_per_organism
+avg_organism_energy, avg_cell_energy, avg_cells_per_organism, max_cells_per_organism,
+avg_consumer_pct, stddev_consumer_pct, avg_motor_pct, stddev_motor_pct,
+avg_producer_pct, stddev_producer_pct, avg_sensor_pct, stddev_sensor_pct,
+avg_storage_pct, stddev_storage_pct
 ```
 
 ## Roadmap
 
 The implementation is organized into research phases. Each phase should establish a measurable baseline before adding more complexity.
 
-- Phase 1 — Unicellular baseline: food, movement, metabolism, mortality, asexual reproduction, heritable traits, and mutation are implemented; remaining work is population/genome stats and baseline experiments.
+- Phase 1 — Unicellular baseline: food, movement, metabolism, mortality, asexual reproduction, heritable traits, mutation, trait statistics, and a 10-seed baseline experiment are done; parameter tuning continues.
 - Phase 2 — Environmental energy sources: food distribution experiments and producer/light mechanics.
 - Phase 3 — Genetic architecture: scalable genome representation and mutation/crossover strategy.
 - Phase 4 — Cell division and adhesion: cellular aggregates, attachment rules, stability.
@@ -130,6 +134,34 @@ The implementation is organized into research phases. Each phase should establis
 - Phase 8 — Specialization and differentiation: developmental rules and costs/benefits of specialization.
 - Phase 9 — Emergent multicellularity experiments: controlled comparisons across adhesion, resources, mutation, reproduction, and specialization.
 - Phase 10 — Advanced extensions: signaling, neural/distributed coordination, and richer environmental interactions after the baseline is stable.
+
+## Baseline experiment results (Phase 1.7)
+
+Setup: 10 independent seeds (1–10), 36,000 fixed ticks each (≈600 sim-seconds), default `MulticellConfig` parameters, headless runs. Raw CSVs are kept out of the repo (`exp/` is git-ignored).
+
+| seed | peak org | final org | extinct at (sim-s) | births | deaths | avg consumer % | avg sensor % | stddev consumer | avg energy |
+|------|---------:|----------:|-------------------:|-------:|-------:|---------------:|-------------:|----------------:|-----------:|
+| 1    | 100 | 100 | —     | 1191 | 1101 | 26.8 | 55.8 | 10.6 | 49.9 |
+| 2    | 100 | 0   | 184   | 199  | 209  | 38.6 | 45.8 | 7.0  | 26.3 |
+| 3    | 100 | 0   | 187   | 199  | 209  | 41.4 | 45.6 | 7.0  | 28.6 |
+| 4    | 100 | 0   | 197   | 232  | 242  | 38.9 | 45.4 | 7.3  | 26.0 |
+| 5    | 100 | 100 | —     | 1190 | 1100 | 27.5 | 54.7 | 10.0 | 55.6 |
+| 6    | 100 | 0   | 304   | 324  | 334  | 30.8 | 50.2 | 6.1  | 34.5 |
+| 7    | 100 | 100 | —     | 1190 | 1100 | 25.6 | 55.6 | 11.6 | 56.6 |
+| 8    | 100 | 99  | —     | 1182 | 1093 | 25.8 | 55.6 | 11.0 | 53.0 |
+| 9    | 100 | 0   | 413   | 606  | 616  | 21.8 | 57.1 | 8.0  | 29.5 |
+| 10   | 100 | 100 | —     | 1192 | 1102 | 24.7 | 57.0 | 11.8 | 54.3 |
+
+Observations (not conclusions):
+
+- Every run reaches `MAX_POPULATION` (100) early; the baseline is not food-limited at this scale.
+- The outcome is bimodal: 5/10 seeds persist at the cap through t=600s, while 5/10 go extinct between t≈184–413s after a prolonged decline.
+- Surviving populations drift toward **lower `consumerPct` (~25%) and higher `sensorPct` (~56%)** from the 50/50 founder traits — counterintuitive, since partial food intake (`consumeFood` scales by `consumerPct`) may let one food item feed a cell repeatedly.
+- Surviving populations show roughly **double the trait stddev** (~10–14 vs ~6–8) of extinct ones at comparable times — consistent with mutation-driven diversity correlating with persistence, but causation is not established.
+- Surviving populations sustain ~50–57 mean organism energy vs ~26–35 in declining ones.
+- Running these experiments exposed an intermittent use-after-free (dangling `Food*` targets) that could hang or crash headless runs; it is fixed by deferring dead-food erasure one tick. All post-fix runs completed without incident.
+
+Open tuning questions for the next iteration: whether `REPRODUCTION_COST`/`REPRODUCTION_ENERGY_THRESHOLD` relative to food income drives the extinction mode, and whether the consumer/sensor drift is adaptive or a neutral-walk artifact of renormalization.
 
 ## Experimental methodology
 

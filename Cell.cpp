@@ -26,7 +26,7 @@ float Cell::consumeFood(Food* food, float maxEnergy) {
 		return 0.0f;
 	}
 
-	const float taken = gainEnergy(food->getEnergy(), maxEnergy);
+	const float taken = gainEnergy(food->getEnergy() * traits.consumerPct / 100.0f, maxEnergy);
 	food->setEnergy(food->getEnergy() - taken);
 	if (food->getEnergy() <= 0.0001f) {
 		food->die();

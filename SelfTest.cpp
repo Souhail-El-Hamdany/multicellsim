@@ -153,6 +153,8 @@ void testDataLogger() {
 	snapshot.avgCellEnergy = 8.0f;
 	snapshot.avgCellsPerOrganism = 1.5f;
 	snapshot.maxCellsPerOrganism = 2;
+	snapshot.avgConsumerPct = 55.5f;
+	snapshot.stdDevSensorPct = 3.25f;
 	logger.logSnapshot(snapshot);
 	logger.save(path);
 
@@ -160,6 +162,11 @@ void testDataLogger() {
 	std::string contents((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
 	check(contents.find("time,organisms") != std::string::npos && contents.find("1,2,1,1,3") != std::string::npos,
 		"logger: CSV header and row written");
+	check(contents.find("avg_consumer_pct") != std::string::npos &&
+		contents.find("stddev_sensor_pct") != std::string::npos,
+		"logger: trait stat columns in header");
+	check(contents.find("55.5") != std::string::npos && contents.find("3.25") != std::string::npos,
+		"logger: trait stat values in row");
 	input.close();
 	std::filesystem::remove(path);
 }
@@ -193,7 +200,9 @@ void testFoodSystem() {
 	}
 	world.addFood(std::make_unique<Food>(Vec2(106.0f, 100.0f),
 		MulticellConfig::FOOD_ENERGY, MulticellConfig::FOOD_RADIUS));
-	world.addOrganism(std::make_unique<Organism>(Vec2(100.0f, 100.0f)));
+	Genome foodGenome;
+	foodGenome.traits.consumerPct = 100.0f;
+	world.addOrganism(std::make_unique<Organism>(Vec2(100.0f, 100.0f), 0.0f, foodGenome));
 
 	const float dt = 1.0f / 60.0f;
 	world.update(dt);
@@ -358,6 +367,56 @@ bool traitsEqual(const CellTraits& a, const CellTraits& b) {
 		std::fabs(a.metabolismRate - b.metabolismRate) < 0.0001f;
 }
 
+std::unique_ptr<Organism> makeOrganismWithTraits(Vec2 position,
+	float consumer, float motor, float producer, float sensor, float storage) {
+	Genome genome;
+	genome.traits.consumerPct = consumer;
+	genome.traits.motorPct = motor;
+	genome.traits.producerPct = producer;
+	genome.traits.sensorPct = sensor;
+	genome.traits.storagePct = storage;
+	return std::make_unique<Organism>(position, 0.0f, genome);
+}
+
+void testPopulationStats() {
+	std::cout << "-- Population trait statistics --" << std::endl;
+
+	World empty(800.0f, 800.0f);
+	const MulticellStats emptyStats = empty.getStats();
+	check(emptyStats.avgConsumerPct == 0.0f && emptyStats.stdDevConsumerPct == 0.0f &&
+		emptyStats.avgSensorPct == 0.0f && emptyStats.stdDevSensorPct == 0.0f,
+		"stats: empty world yields zero trait stats");
+
+	World uniform(800.0f, 800.0f);
+	uniform.addOrganism(makeOrganismWithTraits(Vec2(100.0f, 100.0f), 60.f, 20.f, 10.f, 5.f, 5.f));
+	uniform.addOrganism(makeOrganismWithTraits(Vec2(200.0f, 200.0f), 60.f, 20.f, 10.f, 5.f, 5.f));
+	const MulticellStats uniformStats = uniform.getStats();
+	check(std::fabs(uniformStats.avgConsumerPct - 60.0f) < 0.001f &&
+		std::fabs(uniformStats.stdDevConsumerPct) < 0.001f,
+		"stats: identical traits give mean and zero stddev");
+
+	World mixed(800.0f, 800.0f);
+	mixed.addOrganism(makeOrganismWithTraits(Vec2(100.0f, 100.0f), 60.f, 20.f, 10.f, 5.f, 5.f));
+	mixed.addOrganism(makeOrganismWithTraits(Vec2(200.0f, 200.0f), 80.f, 0.f, 0.f, 20.f, 0.f));
+	const MulticellStats stats = mixed.getStats();
+	check(stats.totalCellCount == 2, "stats: two cells counted");
+	check(std::fabs(stats.avgConsumerPct - 70.0f) < 0.001f &&
+		std::fabs(stats.stdDevConsumerPct - 10.0f) < 0.001f,
+		"stats: consumer pct mean and stddev");
+	check(std::fabs(stats.avgMotorPct - 10.0f) < 0.001f &&
+		std::fabs(stats.stdDevMotorPct - 10.0f) < 0.001f,
+		"stats: motor pct mean and stddev");
+	check(std::fabs(stats.avgProducerPct - 5.0f) < 0.001f &&
+		std::fabs(stats.stdDevProducerPct - 5.0f) < 0.001f,
+		"stats: producer pct mean and stddev");
+	check(std::fabs(stats.avgSensorPct - 12.5f) < 0.001f &&
+		std::fabs(stats.stdDevSensorPct - 7.5f) < 0.001f,
+		"stats: sensor pct mean and stddev");
+	check(std::fabs(stats.avgStoragePct - 2.5f) < 0.001f &&
+		std::fabs(stats.stdDevStoragePct - 2.5f) < 0.001f,
+		"stats: storage pct mean and stddev");
+}
+
 void testGenomeTraitsAndMutation() {
 	std::cout << "-- Genome traits, inheritance, and mutation --" << std::endl;
 
@@ -482,6 +541,7 @@ int runAll() {
 	testFoodSystem();
 	testMetabolismAndMortality();
 	testReproduction();
+	testPopulationStats();
 	testGenomeTraitsAndMutation();
 	testSimulationFixedStep();
 	std::cout << "===============================\n";

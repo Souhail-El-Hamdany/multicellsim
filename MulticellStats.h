@@ -14,4 +14,16 @@ struct MulticellStats {
 	float avgCellEnergy = 0.0f;
 	float avgCellsPerOrganism = 0.0f;
 	int maxCellsPerOrganism = 0;
+
+	float avgConsumerPct = 0.0f;
+	float avgMotorPct = 0.0f;
+	float avgProducerPct = 0.0f;
+	float avgSensorPct = 0.0f;
+	float avgStoragePct = 0.0f;
+
+	float stdDevConsumerPct = 0.0f;
+	float stdDevMotorPct = 0.0f;
+	float stdDevProducerPct = 0.0f;
+	float stdDevSensorPct = 0.0f;
+	float stdDevStoragePct = 0.0f;
 };

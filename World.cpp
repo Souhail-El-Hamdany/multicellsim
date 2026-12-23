@@ -147,9 +147,18 @@ void World::processQueues() {
 
 	foods.erase(std::remove_if(foods.begin(), foods.end(),
 		[this](const auto& food) {
-			return !food || !food->isAlive() || pendingFoodRemovals.count(food.get()) > 0;
+			return !food || pendingFoodRemovals.count(food.get()) > 0;
 		}), foods.end());
 	pendingFoodRemovals.clear();
+
+	// Defer erasure of newly dead food by one tick: organisms hold raw
+	// Food* targets and must be able to observe isAlive()==false before
+	// the object is freed, otherwise targetFood becomes a dangling pointer.
+	for (const auto& food : foods) {
+		if (food && !food->isAlive()) {
+			pendingFoodRemovals.insert(food.get());
+		}
+	}
 }
 
 MulticellStats World::getStats() const {
@@ -164,6 +173,12 @@ MulticellStats World::getStats() const {
 
 	float totalOrganismEnergy = 0.0f;
 	float totalCellEnergy = 0.0f;
+
+	float consumerSum = 0.0f, consumerSq = 0.0f;
+	float motorSum = 0.0f, motorSq = 0.0f;
+	float producerSum = 0.0f, producerSq = 0.0f;
+	float sensorSum = 0.0f, sensorSq = 0.0f;
+	float storageSum = 0.0f, storageSq = 0.0f;
 
 	for (const auto& organism : organisms) {
 		if (!organism->isAlive()) {
@@ -185,6 +200,12 @@ MulticellStats World::getStats() const {
 		for (const auto& cell : organism->getCells()) {
 			if (cell && cell->isAlive()) {
 				totalCellEnergy += cell->getEnergy();
+				const CellTraits& traits = cell->getTraits();
+				consumerSum += traits.consumerPct; consumerSq += traits.consumerPct * traits.consumerPct;
+				motorSum += traits.motorPct; motorSq += traits.motorPct * traits.motorPct;
+				producerSum += traits.producerPct; producerSq += traits.producerPct * traits.producerPct;
+				sensorSum += traits.sensorPct; sensorSq += traits.sensorPct * traits.sensorPct;
+				storageSum += traits.storagePct; storageSq += traits.storagePct * traits.storagePct;
 			}
 		}
 	}
@@ -195,6 +216,17 @@ MulticellStats World::getStats() const {
 	}
 	if (stats.totalCellCount > 0) {
 		stats.avgCellEnergy = totalCellEnergy / static_cast<float>(stats.totalCellCount);
+
+		const float n = static_cast<float>(stats.totalCellCount);
+		auto fillTraitStats = [n](float sum, float sq, float& avg, float& stdDev) {
+			avg = sum / n;
+			stdDev = std::sqrt(std::max(0.0f, sq / n - avg * avg));
+		};
+		fillTraitStats(consumerSum, consumerSq, stats.avgConsumerPct, stats.stdDevConsumerPct);
+		fillTraitStats(motorSum, motorSq, stats.avgMotorPct, stats.stdDevMotorPct);
+		fillTraitStats(producerSum, producerSq, stats.avgProducerPct, stats.stdDevProducerPct);
+		fillTraitStats(sensorSum, sensorSq, stats.avgSensorPct, stats.stdDevSensorPct);
+		fillTraitStats(storageSum, storageSq, stats.avgStoragePct, stats.stdDevStoragePct);
 	}
 
 	return stats;

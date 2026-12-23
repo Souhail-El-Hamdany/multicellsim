@@ -1,7 +1,9 @@
 #include "DataLogger.h"
 
 const char* DataLogger::header() {
-	return "time,organisms,unicellular,multicellular,cells,food,births,deaths,avg_organism_energy,avg_cell_energy,avg_cells_per_organism,max_cells_per_organism\n";
+	return "time,organisms,unicellular,multicellular,cells,food,births,deaths,avg_organism_energy,avg_cell_energy,avg_cells_per_organism,max_cells_per_organism,"
+		"avg_consumer_pct,stddev_consumer_pct,avg_motor_pct,stddev_motor_pct,avg_producer_pct,stddev_producer_pct,"
+		"avg_sensor_pct,stddev_sensor_pct,avg_storage_pct,stddev_storage_pct\n";
 }
 
 void DataLogger::writeRow(std::ostream& out, const SimSnapshot& snapshot) {
@@ -16,7 +18,17 @@ void DataLogger::writeRow(std::ostream& out, const SimSnapshot& snapshot) {
 		<< snapshot.avgOrganismEnergy << ','
 		<< snapshot.avgCellEnergy << ','
 		<< snapshot.avgCellsPerOrganism << ','
-		<< snapshot.maxCellsPerOrganism << '\n';
+		<< snapshot.maxCellsPerOrganism << ','
+		<< snapshot.avgConsumerPct << ','
+		<< snapshot.stdDevConsumerPct << ','
+		<< snapshot.avgMotorPct << ','
+		<< snapshot.stdDevMotorPct << ','
+		<< snapshot.avgProducerPct << ','
+		<< snapshot.stdDevProducerPct << ','
+		<< snapshot.avgSensorPct << ','
+		<< snapshot.stdDevSensorPct << ','
+		<< snapshot.avgStoragePct << ','
+		<< snapshot.stdDevStoragePct << '\n';
 }
 
 void DataLogger::open(const std::string& filename) {
