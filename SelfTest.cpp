@@ -108,6 +108,7 @@ void testWorldLifecycle() {
 		"world: queued addition appears after update");
 
 	Organism* organism = world.getOrganisms().front().get();
+	organism->getCells()[0]->setEnergy(MulticellConfig::REPRODUCTION_ENERGY_THRESHOLD - 1.0f);
 	world.queueOrganismForRemoval(organism);
 	world.update(1.0f / 60.0f);
 	stats = world.getStats();
@@ -202,7 +203,10 @@ void testFoodSystem() {
 		MulticellConfig::FOOD_ENERGY, MulticellConfig::FOOD_RADIUS));
 	Genome foodGenome;
 	foodGenome.traits.consumerPct = 100.0f;
-	world.addOrganism(std::make_unique<Organism>(Vec2(100.0f, 100.0f), 0.0f, foodGenome));
+	const float startEnergy = MulticellConfig::REPRODUCTION_ENERGY_THRESHOLD - 1.0f;
+	auto eater = std::make_unique<Organism>(Vec2(100.0f, 100.0f), 0.0f, foodGenome);
+	eater->getCells()[0]->setEnergy(startEnergy);
+	world.addOrganism(std::move(eater));
 
 	const float dt = 1.0f / 60.0f;
 	world.update(dt);
@@ -212,7 +216,7 @@ void testFoodSystem() {
 	check(stats.organismCount == 1 && stats.totalCellCount == 1,
 		"food: organism remains unicellular");
 
-	const float expectedEnergy = MulticellConfig::INITIAL_CELL_ENERGY + MulticellConfig::FOOD_ENERGY -
+	const float expectedEnergy = startEnergy + MulticellConfig::FOOD_ENERGY -
 		MulticellConfig::CELL_METABOLISM_RATE * dt;
 	const float actualEnergy = world.getOrganisms().front()->getTotalEnergy();
 	check(std::fabs(actualEnergy - expectedEnergy) < 0.001f,
@@ -509,6 +513,167 @@ void testGenomeTraitsAndMutation() {
 	}
 }
 
+void testVisionCone() {
+	std::cout << "-- Vision cone geometry --" << std::endl;
+
+	CellTraits traits;
+	traits.senseRange = 100.0f;
+	traits.FOV = 0.5f; // narrow cone
+	Cell cell(Vec2(0.0f, 0.0f), traits);
+	cell.setPosition(Vec2(400.0f, 400.0f));
+	cell.setHeading(0.0f); // facing +x
+
+	check(cell.isInVision(Vec2(450.0f, 400.0f), 800.0f, 800.0f),
+		"vision: target inside cone detected");
+	check(!cell.isInVision(Vec2(350.0f, 400.0f), 800.0f, 800.0f),
+		"vision: target behind cell not detected");
+	check(!cell.isInVision(Vec2(400.0f, 450.0f), 800.0f, 800.0f),
+		"vision: target outside cone angle not detected");
+	check(!cell.isInVision(Vec2(550.0f, 400.0f), 800.0f, 800.0f),
+		"vision: target beyond sense range not detected");
+
+	cell.setPosition(Vec2(790.0f, 400.0f));
+	check(cell.isInVision(Vec2(10.0f, 400.0f), 800.0f, 800.0f),
+		"vision: target across wrapped boundary detected");
+
+	CellTraits wideTraits = traits;
+	wideTraits.FOV = 2.0f * PI;
+	Cell panoramic(Vec2(0.0f, 0.0f), wideTraits);
+	panoramic.setPosition(Vec2(400.0f, 400.0f));
+	panoramic.setHeading(0.0f);
+	check(panoramic.isInVision(Vec2(350.0f, 400.0f), 800.0f, 800.0f) &&
+		panoramic.isInVision(Vec2(400.0f, 450.0f), 800.0f, 800.0f),
+		"vision: 360-degree FOV detects all directions");
+}
+
+void testMotorLocomotion() {
+	std::cout << "-- Motor-cell propulsion --" << std::endl;
+	constexpr float dt = 1.0f / 60.0f;
+
+	World world(800.0f, 800.0f);
+	world.reset(31u);
+	world.addFood(std::make_unique<Food>(Vec2(200.0f, 100.0f),
+		MulticellConfig::FOOD_ENERGY, MulticellConfig::FOOD_RADIUS));
+	world.getFoodGrid().rebuildGrid(world.getFoods());
+
+	Genome genome;
+	genome.traits.consumerPct = 100.0f;
+	genome.traits.sensorPct = 100.0f;
+	genome.traits.motorPct = 100.0f;
+	genome.traits.senseRange = 1000.0f;
+	genome.traits.FOV = 2.0f * PI;
+	genome.traits.metabolismRate = 0.1f;
+
+	auto organism = std::make_unique<Organism>(Vec2(100.0f, 100.0f), 0.0f, genome, Vec2(0.0f, 5.0f));
+	organism->getCells()[0]->setEnergy(50.0f);
+	Organism* swimmer = organism.get();
+	world.addOrganism(std::move(organism));
+
+	swimmer->update(dt, world);
+
+	check(swimmer->getPosition().x > 100.5f, "motor: organism translates toward food");
+	check(std::fabs(swimmer->getPosition().y - 100.0f) < 0.001f, "motor: thrust produces no lateral drift");
+	check(std::fabs(swimmer->getOrientation()) < 0.001f, "motor: body steers along travel direction");
+	check(std::fabs(swimmer->getCells()[0]->getHeading()) < 0.001f,
+		"motor: cell heading faces direction of travel");
+
+	World stillWorld(800.0f, 800.0f);
+	stillWorld.reset(32u);
+	stillWorld.addFood(std::make_unique<Food>(Vec2(200.0f, 100.0f),
+		MulticellConfig::FOOD_ENERGY, MulticellConfig::FOOD_RADIUS));
+	stillWorld.getFoodGrid().rebuildGrid(stillWorld.getFoods());
+
+	Genome sessileGenome = genome;
+	sessileGenome.traits.motorPct = 0.0f;
+	auto sessile = std::make_unique<Organism>(Vec2(100.0f, 100.0f), 0.0f, sessileGenome, Vec2(0.0f, 5.0f));
+	sessile->getCells()[0]->setEnergy(50.0f);
+	Organism* rooted = sessile.get();
+	stillWorld.addOrganism(std::move(sessile));
+
+	rooted->update(dt, stillWorld);
+
+	check(std::fabs(rooted->getPosition().x - 100.0f) < 0.001f &&
+		std::fabs(rooted->getPosition().y - 100.0f) < 0.001f,
+		"motor: zero motorPct cannot translate");
+
+	World driftWorld(800.0f, 800.0f);
+	driftWorld.reset(33u);
+	auto drifter = std::make_unique<Organism>(Vec2(400.0f, 400.0f), 0.0f, genome, Vec2(0.0f, 5.0f));
+	drifter->getCells()[0]->setEnergy(50.0f);
+	Organism* wanderer = drifter.get();
+	driftWorld.addOrganism(std::move(drifter));
+
+	float dirX = 0.0f, dirY = 0.0f;
+	float pathLength = 0.0f;
+	int steps = 0;
+	Vec2 previous = wanderer->getPosition();
+	for (int i = 0; i < 120; ++i) {
+		wanderer->update(dt, driftWorld);
+		const Vec2 delta = wanderer->getPosition() - previous;
+		previous = wanderer->getPosition();
+		if (delta.lengthSquared() > 1e-8f) {
+			const Vec2 dir = delta.normalize();
+			dirX += dir.x;
+			dirY += dir.y;
+			pathLength += delta.length();
+			++steps;
+		}
+	}
+	const float resultant = std::sqrt(dirX * dirX + dirY * dirY) /
+		static_cast<float>(std::max(1, steps));
+	check(resultant > 0.5f, "wander: heading persists across ticks instead of jittering");
+	check(pathLength > 3.0f, "wander: organism drifts without food");
+}
+
+void testProducerEnergy() {
+	std::cout << "-- Producer light energy --" << std::endl;
+	constexpr float dt = 1.0f / 60.0f;
+
+	CellTraits traits;
+	traits.producerPct = 100.0f;
+	traits.metabolismRate = 0.0f;
+	Cell producer(Vec2(0.0f, 0.0f), traits);
+	producer.setEnergy(50.0f);
+
+	const float expectedGain = 100.0f * dt * 1.0f *
+		MulticellConfig::PRODUCER_ENERGY_PER_LIGHT_UNIT / 100.0f;
+	const float gained = producer.produceEnergy(dt, 1.0f);
+	check(std::fabs(gained - expectedGain) < 0.0001f &&
+		std::fabs(producer.getEnergy() - (50.0f + expectedGain)) < 0.0001f,
+		"producer: gains energy scaled by light and producerPct");
+
+	const float beforeZero = producer.getEnergy();
+	check(producer.produceEnergy(dt, 0.0f) == 0.0f &&
+		std::fabs(producer.getEnergy() - beforeZero) < 0.0001f,
+		"producer: zero light produces nothing");
+
+	CellTraits noProducerTraits = traits;
+	noProducerTraits.producerPct = 0.0f;
+	Cell nonProducer(Vec2(0.0f, 0.0f), noProducerTraits);
+	nonProducer.setEnergy(50.0f);
+	check(nonProducer.produceEnergy(dt, 1.0f) == 0.0f &&
+		std::fabs(nonProducer.getEnergy() - 50.0f) < 0.0001f,
+		"producer: producerPct = 0 disables production");
+
+	producer.setEnergy(MulticellConfig::CELL_MAX_ENERGY - expectedGain * 0.5f);
+	const float clampedGain = producer.produceEnergy(dt, 1.0f);
+	check(clampedGain < expectedGain &&
+		std::fabs(producer.getEnergy() - MulticellConfig::CELL_MAX_ENERGY) < 0.0001f,
+		"producer: gain clamps at CELL_MAX_ENERGY");
+
+	World world(800.0f, 800.0f);
+	world.reset(1u);
+	check(world.getLightLevel(Vec2(400.0f, 400.0f)) >
+		world.getLightLevel(Vec2(0.0f, 0.0f)),
+		"light: center brighter than corner");
+	check(std::fabs(world.getLightLevel(Vec2(1.0f, 400.0f)) -
+		world.getLightLevel(Vec2(799.0f, 400.0f))) < 0.001f,
+		"light: gradient continuous across wrap seam");
+	world.setLightLevel(0.0f);
+	check(world.getLightLevel(Vec2(400.0f, 400.0f)) == 0.0f,
+		"light: ambient level zeroes the field");
+}
+
 void testSimulationFixedStep() {
 	std::cout << "-- Simulation fixed-step shell --" << std::endl;
 	const std::string path = "multicellsim_selftest_sim.csv";
@@ -521,8 +686,8 @@ void testSimulationFixedStep() {
 	const MulticellStats stats = simulation.getStats();
 	check(std::fabs(simulation.getSimTime() - 10.0f / 60.0f) < 0.0001f,
 		"simulation: fixed timestep advances sim time");
-	check(stats.organismCount == MulticellConfig::INITIAL_CREATURE_COUNT &&
-		stats.foodCount > 0 && stats.foodCount <= MulticellConfig::TARGET_FOOD_COUNT,
+	check(stats.organismCount >= MulticellConfig::INITIAL_CREATURE_COUNT &&
+		stats.deaths == 0 && stats.foodCount > 0 && stats.foodCount <= MulticellConfig::TARGET_FOOD_COUNT,
 		"simulation: populated world remains stable");
 	simulation.save();
 	std::filesystem::remove(path);
@@ -543,6 +708,9 @@ int runAll() {
 	testReproduction();
 	testPopulationStats();
 	testGenomeTraitsAndMutation();
+	testVisionCone();
+	testMotorLocomotion();
+	testProducerEnergy();
 	testSimulationFixedStep();
 	std::cout << "===============================\n";
 	if (failures == 0) {

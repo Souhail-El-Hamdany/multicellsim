@@ -4,8 +4,10 @@
 #include "MulticellStats.h"
 #include "Food.h"
 #include "SpatialGrid.h"
+#include "MulticellConfig.h"
 
 #include <SFML/Graphics.hpp>
+#include <algorithm>
 #include <memory>
 #include <random>
 #include <unordered_set>
@@ -29,6 +31,8 @@ private:
 
 	int births = 0;
 	int deaths = 0;
+
+	float lightLevel = MulticellConfig::LIGHT_LEVEL;
 
 	void processQueues();
 
@@ -56,6 +60,10 @@ public:
 	void queueOrganismForAddition(std::unique_ptr<Organism> organism);
 	void queueOrganismForRemoval(Organism* organism);
 	void addFood(std::unique_ptr<Food> food);
+
+	float getLightLevel(Vec2 pos) const;
+	float getLightLevel() const { return lightLevel; }
+	void setLightLevel(float level) { lightLevel = std::max(0.0f, level); }
 
 	const std::vector<std::unique_ptr<Organism>>& getOrganisms() const { return organisms; }
 	const std::vector<std::unique_ptr<Food>>& getFoods() const { return foods; }

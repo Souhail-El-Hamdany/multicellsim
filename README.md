@@ -2,7 +2,7 @@
 
 MulticellSim is a C++20 / SFML evolutionary simulation workspace. The long-term goal is to study whether multicellular organization can emerge from unicellular organisms through inheritance, variation, mutation, environmental pressure, and selection — not by hard-coding multicellular body plans.
 
-The current build is an experimental foundation plus a working unicellular survival loop: organisms sense food, move, eat, metabolize, starve or age out, and reproduce asexually when they have enough energy. Heritable cell traits now mutate each generation, and the renderer draws each cell's vision cone. It is intentionally incomplete: adhesion, specialization mechanics, and organism-level movement are still being built in phases.
+The current build is an experimental foundation plus a working unicellular survival loop: organisms sense food, move, eat, metabolize, starve or age out, and reproduce asexually when they have enough energy. Heritable cell traits mutate each generation, the renderer draws each cell's vision cone, and producer cells can now harvest a radial light gradient for energy. It is intentionally incomplete: adhesion, differentiation, and energy storage are still being built in phases.
 
 ## Vision
 
@@ -30,7 +30,7 @@ Implemented foundation:
 - Asexual reproduction: high-energy organisms pay `REPRODUCTION_COST`, respect cooldown/population limits, and queue an offspring near the parent with `OFFSPRING_ENERGY`.
 - Heritable `CellTraits` (radius, ability specialization percentages, sense range, FOV, metabolism rate) carried in `Genome` and mutated on every reproduction; ability percentages renormalize to sum to 100.
 - Ability gating: `consumerPct` controls whether a cell can eat, `sensorPct` controls whether it can sense food, and `metabolismRate` scales energy burn.
-- Vision-cone rendering: each cell draws a translucent FOV/range cone aligned to its heading (synced to organism orientation).
+- Vision-cone rendering: each cell draws a translucent FOV/range cone along its heading. A cell's heading is its radial outward facing (organism center → cell), and cones wrap across toroidal edges to match sensing.
 - Food particles use deferred erasure: dead food remains allocated for one extra tick so organisms holding raw `Food*` targets can observe `isAlive() == false` before the object is freed (fixes an intermittent use-after-free crash/hang).
 - Basic stats/snapshots and CSV output for organism/cell/food counts, births/deaths, energy averages, and per-ability trait means/stddevs across the cell population.
 - SFML renderer for organisms, cells, food, and per-cell vision cones.
@@ -39,11 +39,13 @@ Implemented foundation:
 Current biological scope is deliberately narrow:
 
 - Organisms are unicellular: one `Organism` with one `Cell`.
-- Cells carry heritable traits: radius, consumer/producer/storage/sensor/motor percentages, sense range, FOV, and metabolism rate. Percentages gate abilities (`consumerPct` → eating, `sensorPct` → food sensing) but producer/storage/motor abilities are not mechanically implemented yet.
-- FOV is derived during mutation from sense range weighted by `sensorPct` (inversely proportional, clamped to a valid cone); founders start with effectively full-circle vision.
-- Metabolism drains cell energy every tick at the cell's trait rate; organisms die from starvation at zero energy or from `MAX_AGE_SECONDS`.
+- Cells carry heritable traits: radius, consumer/producer/storage/sensor/motor percentages, sense range, FOV, and metabolism rate. Percentages gate abilities (`consumerPct` → eating, `sensorPct` → food sensing, `motorPct` → propulsion, `producerPct` → light harvesting). Storage ability is not mechanically implemented yet.
+- FOV and sense range are derived during mutation and founder randomization; the range cap scales with `sqrt(sensorPct)` so low-sensor cells keep usable range.
+- Founders spawn with viable-biased randomized genomes (consumer/sensor/motor heavy, producer/storage light), orientations, starting energies, and cell polar offsets; ability percentages renormalize to sum to 100.
+- A radial light gradient (brightest at world center, dark at edges) is owned by `World`; `producerPct` cells convert light into energy continuously each tick via `Cell::produceEnergy`, capped at `CELL_MAX_ENERGY`. `World::setLightLevel` allows runtime light-level sweeps for experiments.
+- Metabolism drains cell energy every tick at the cell's trait rate; production is applied before the burn so producers can fund their own metabolism. Organisms die from starvation at zero energy or from `MAX_AGE_SECONDS`.
 - Reproduction is seed-deterministic asexual reproduction with mutation: the child inherits a mutated copy of the parent's `Genome`, pays nothing itself, and the parent pays `REPRODUCTION_COST`.
-- There is no adhesion, differentiation, light/producer mechanics, storage specialization, or motor-force model yet.
+- Motor propulsion is centripetal: motor cells push toward the organism center and the organism recoils along the vector sum of motor-cell offsets. The body rotates at a limited turn rate so net thrust points at the target; symmetric motor layouts cancel out, and speed scales with net thrust. Wander headings persist for a randomized interval instead of re-rolling every tick. There is no adhesion, differentiation, or light/producer mechanics yet.
 
 ## Project layout
 
@@ -125,7 +127,7 @@ avg_storage_pct, stddev_storage_pct
 The implementation is organized into research phases. Each phase should establish a measurable baseline before adding more complexity.
 
 - Phase 1 — Unicellular baseline: food, movement, metabolism, mortality, asexual reproduction, heritable traits, mutation, trait statistics, and a 10-seed baseline experiment are done; parameter tuning continues.
-- Phase 2 — Environmental energy sources: food distribution experiments and producer/light mechanics.
+- Phase 2 — Environmental energy sources: radial light gradient and producer-cell energy generation done (2.1); food-vs-light distribution comparison (2.2) and energy accounting in logs (2.3) remain.
 - Phase 3 — Genetic architecture: scalable genome representation and mutation/crossover strategy.
 - Phase 4 — Cell division and adhesion: cellular aggregates, attachment rules, stability.
 - Phase 5 — Energy storage and cooperation: storage cells and energy transfer.
@@ -135,9 +137,11 @@ The implementation is organized into research phases. Each phase should establis
 - Phase 9 — Emergent multicellularity experiments: controlled comparisons across adhesion, resources, mutation, reproduction, and specialization.
 - Phase 10 — Advanced extensions: signaling, neural/distributed coordination, and richer environmental interactions after the baseline is stable.
 
-## Baseline experiment results (Phase 1.7)
+## Baseline experiment results
 
-Setup: 10 independent seeds (1–10), 36,000 fixed ticks each (≈600 sim-seconds), default `MulticellConfig` parameters, headless runs. Raw CSVs are kept out of the repo (`exp/` is git-ignored).
+Setup for all runs: 10 independent seeds (1–10), 36,000 fixed ticks each (≈600 sim-seconds), headless. Raw CSVs are kept out of the repo (`exp/` is git-ignored).
+
+### Phase 1.7 baseline (pre-light, pre-trait-randomization)
 
 | seed | peak org | final org | extinct at (sim-s) | births | deaths | avg consumer % | avg sensor % | stddev consumer | avg energy |
 |------|---------:|----------:|-------------------:|-------:|-------:|---------------:|-------------:|----------------:|-----------:|
@@ -161,7 +165,35 @@ Observations (not conclusions):
 - Surviving populations sustain ~50–57 mean organism energy vs ~26–35 in declining ones.
 - Running these experiments exposed an intermittent use-after-free (dangling `Food*` targets) that could hang or crash headless runs; it is fixed by deferring dead-food erasure one tick. All post-fix runs completed without incident.
 
-Open tuning questions for the next iteration: whether `REPRODUCTION_COST`/`REPRODUCTION_ENERGY_THRESHOLD` relative to food income drives the extinction mode, and whether the consumer/sensor drift is adaptive or a neutral-walk artifact of renormalization.
+### Regression found during Phase 2.1 integration
+
+Fully randomizing founder genomes (uniform 0–100% per ability, normalized to sum 100) collapsed viability: an intermediate 10-seed run produced **10/10 extinctions by t≈120s** with only ~10–25 births. Diagnosis from CSVs: mean `sensorPct` ≈ 17–20 capped `senseRange` at ~20px via the linear `121·sensorPct/100` rule, and `motorPct` ≈ 20 scaled movement speed to ~16px/s — organisms could barely detect or reach food. This was a genome-architecture problem, not a config problem.
+
+### Stabilization experiment (post-fixes)
+
+Changes applied: `TARGET_FOOD_COUNT` 200, `REPRODUCTION_COST` 40, `OFFSPRING_ENERGY` 30, `REPRODUCTION_ENERGY_THRESHOLD` 50, sqrt-softened `senseRange` cap (`121·√(sensorPct/100)`), viable-biased founder `randomize()` ranges, plus radial light gradient and producer energy generation.
+
+| seed | final org | extinct | births | deaths | avg energy | consumer % | motor % | producer % |
+|-----:|----------:|--------:|-------:|-------:|-----------:|-----------:|--------:|-----------:|
+| 1  | 100 | — | 1124 | 1034 | 56.1 | 25.3 | 31.8 | 9.1 |
+| 2  | 100 | — | 1194 | 1104 | 62.0 | 23.7 | 27.7 | 11.5 |
+| 3  | 100 | — | 1201 | 1111 | 63.2 | 25.7 | 27.7 | 6.7 |
+| 4  | 100 | — | 1200 | 1110 | 61.2 | 23.7 | 33.0 | 8.9 |
+| 5  | 100 | — | 1194 | 1104 | 55.6 | 19.5 | 35.5 | 13.2 |
+| 6  | 100 | — | 942  | 852  | 63.3 | 19.1 | 38.1 | 9.3 |
+| 7  | 100 | — | 1198 | 1108 | 60.7 | 24.0 | 30.1 | 9.0 |
+| 8  | 100 | — | 1126 | 1036 | 59.7 | 22.2 | 34.8 | 8.6 |
+| 9  | 100 | — | 1179 | 1089 | 46.2 | 21.1 | 34.6 | 8.0 |
+| 10 | 100 | — | 1203 | 1113 | 46.0 | 26.8 | 31.4 | 7.9 |
+
+Observations (not conclusions):
+
+- **10/10 seeds persist at the cap** through t=600s — the bimodal extinction mode is gone on this protocol. Caveat: this run includes producer mechanics, so it is not a fully controlled comparison to Phase 1.7.
+- `motorPct` drifts upward (~28–38 vs ~20 founder mean): faster organisms find food more reliably, consistent with selection on the motor-scaled speed model.
+- `producerPct` stays small but nonzero (~7–13): producers gain a foothold near the light center without dominating — a reasonable starting point for Phase 2.2 distribution comparisons.
+- `consumerPct` continues drifting down (~19–27), consistent with the partial-intake effect noted in Phase 1.7; whether that is adaptive or a renormalization artifact remains an open question.
+
+Pipeline so far: Phase 1 unicellular baseline → trait statistics → founder genome randomization (regression) → movement/FOV fixes → Phase 2.1 light + producer mechanics → stabilization tuning. Open tuning questions: whether producer income should carry more weight near the light center, and whether the consumer/sensor drift is adaptive or neutral.
 
 ## Experimental methodology
 

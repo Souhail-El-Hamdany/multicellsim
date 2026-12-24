@@ -63,8 +63,22 @@ void World::update(float deltaTime) {
 }
 
 void World::populate() {
+	std::uniform_real_distribution<float> orientationDist(0.0f, 2.0f * PI);
+	std::uniform_real_distribution<float> energyDist(
+		MulticellConfig::INITIAL_CELL_ENERGY * 0.5f, MulticellConfig::INITIAL_CELL_ENERGY);
+	std::uniform_real_distribution<float> offsetAngleDist(0.0f, 2.0f * PI);
+	std::uniform_real_distribution<float> offsetRangeDist(2.0f, 8.0f);
+
 	for (int i = 0; i < MulticellConfig::INITIAL_CREATURE_COUNT; ++i) {
-		auto creature = std::make_unique<Organism>(randomPosition());
+		Genome genome;
+		genome.randomize(rng);
+		const Vec2 cellOffset(offsetAngleDist(rng), offsetRangeDist(rng));
+		auto creature = std::make_unique<Organism>(randomPosition(), orientationDist(rng), genome, cellOffset);
+		for (const auto& cell : creature->getCells()) {
+			if (cell && cell->isAlive()) {
+				cell->setEnergy(energyDist(rng));
+			}
+		}
 		addOrganism(std::move(creature));
 	}
 
@@ -252,4 +266,14 @@ Vec2 World::wrapPosition(const Vec2& pos) const {
 		return value < 0.0f ? value + extent : value;
 	};
 	return Vec2(wrapAxis(pos.x, width), wrapAxis(pos.y, height));
+}
+
+float World::getLightLevel(Vec2 pos) const {
+	// light disperses the farther away from the center of the world
+	const Vec2 center(width * 0.5f, height * 0.5f);
+	const Vec2 delta = toroidalDelta(pos, center, width, height);
+	const float distanceSquaredFromCenter = delta.lengthSquared();
+	const float maxDistance = std::sqrt(width * width + height * height) * 0.5f;
+	const float gradient = 1.0f - distanceSquaredFromCenter / (maxDistance * maxDistance);
+	return std::max(0.0f, lightLevel * gradient);
 }

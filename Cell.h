@@ -15,6 +15,7 @@ private:
 	float energy;
 	bool alive;
 	float halfFOVcos;
+	float mass;
 
 public:
 	Cell(Vec2 localOffset, const CellTraits& traits = CellTraits{});
@@ -46,4 +47,7 @@ public:
 	void die() { alive = false; }
 
 	bool canConsume() const;
+
+	Vec2 genForce(float bodyRotation) const;
+	float produceEnergy(float deltaTime, float lightLevel);
 };

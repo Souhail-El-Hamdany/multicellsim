@@ -61,6 +61,16 @@ inline Vec2 polarToCartesian(Vec2 polar, float extraAngle = 0.0f) {
     return Vec2(std::cos(angle) * polar.y, std::sin(angle) * polar.y);
 }
 
+// Wrap an angle to [-PI, PI].
+inline float wrapAngle(float angle) {
+    constexpr float TAU = 2.0f * PI;
+    angle = std::fmod(angle + PI, TAU);
+    if (angle < 0.0f) {
+        angle += TAU;
+    }
+    return angle - PI;
+}
+
 // Shortest wrapped delta from -> to on a toroidal world.
 inline Vec2 toroidalDelta(Vec2 from, Vec2 to, float width, float height) {
     Vec2 delta = to - from;

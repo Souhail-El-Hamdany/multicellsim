@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace {
 	constexpr int CIRCLE_SEGMENTS = 12;
@@ -44,6 +45,31 @@ namespace {
 			};
 			for (const auto& vertex : vertices) {
 				array.append(vertex);
+			}
+		}
+	}
+
+	// The world is toroidal and sensing uses toroidalDelta, so a cone near an
+	// edge must also be drawn on the opposite side to match what is detected.
+	void appendWrappedCone(sf::VertexArray& array, Vec2 center, float heading,
+		float fov, float range, sf::Color color, float width, float height) {
+		std::vector<float> offsetsX{ 0.0f };
+		std::vector<float> offsetsY{ 0.0f };
+		if (center.x < range) {
+			offsetsX.push_back(width);
+		}
+		if (center.x > width - range) {
+			offsetsX.push_back(-width);
+		}
+		if (center.y < range) {
+			offsetsY.push_back(height);
+		}
+		if (center.y > height - range) {
+			offsetsY.push_back(-height);
+		}
+		for (const float dx : offsetsX) {
+			for (const float dy : offsetsY) {
+				appendCone(array, Vec2(center.x + dx, center.y + dy), heading, fov, range, color);
 			}
 		}
 	}
@@ -87,8 +113,9 @@ void Renderer::render() {
 			if (cell->isAlive()) {
 				const CellTraits& traits = cell->getTraits();
 				if (traits.sensorPct > 1.0f) {
-					appendCone(visionCones, cell->getPosition(), cell->getHeading(),
-						traits.FOV, traits.senseRange, sf::Color(90, 170, 255, 45));
+					appendWrappedCone(visionCones, cell->getPosition(), cell->getHeading(),
+						traits.FOV, traits.senseRange, sf::Color(90, 170, 255, 45),
+						simulation.getWorld().getWidth(), simulation.getWorld().getHeight());
 				}
 				appendCircle(cells, cell->getPosition(), cell->getRadius(),
 					sf::Color(120, 220, 120));

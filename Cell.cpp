@@ -89,3 +89,22 @@ Food* Cell::senseFood(SpatialGrid<Food>& foodGrid, float worldWidth, float world
 bool Cell::canConsume() const {
 	return traits.consumerPct > 1.0f;
 }
+
+Vec2 Cell::genForce(float bodyRotation) const {
+	const Vec2 offset = polarToCartesian(polarCoords, bodyRotation);
+	const float dist = offset.length();
+	if (dist < 1e-6f || traits.motorPct <= 0.0f) {
+		return Vec2(0.0f, 0.0f);
+	}
+	return offset * (traits.motorPct / dist);
+}
+
+float Cell::produceEnergy(float deltaTime, float lightLevel) {
+	if (!alive || traits.producerPct <= 0.0f) {
+		return 0.0f;
+	}
+
+	const float produced = traits.producerPct * deltaTime * lightLevel *
+		MulticellConfig::PRODUCER_ENERGY_PER_LIGHT_UNIT / 100.0f;
+	return gainEnergy(produced, MulticellConfig::CELL_MAX_ENERGY);
+}

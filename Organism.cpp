@@ -9,20 +9,22 @@
 #include <limits>
 #include <random>
 
-Organism::Organism(Vec2 position, float orientation, const Genome& genome)
+Organism::Organism(Vec2 position, float orientation, const Genome& genome, Vec2 cellOffset)
 	: position(position), orientation(orientation), alive(true), targetFood(nullptr), genome(genome) {
 	cells.reserve(1);
-	addCell(std::make_unique<Cell>(Vec2(0.0f, 0.0f), genome.traits));
+	addCell(std::make_unique<Cell>(cellOffset, genome.traits));
 }
 
-float Organism::metabolize(float deltaTime) {
+float Organism::metabolize(float deltaTime, World& world) {
 	float totalBurned = 0.0f;
+	float totalProduced = 0.0f;
 	for (auto& cell : cells) {
 		if (cell && cell->isAlive()) {
+			totalProduced += cell->produceEnergy(deltaTime, world.getLightLevel(cell->getPosition()));
 			totalBurned += cell->metabolize(deltaTime);
 		}
 	}
-	return totalBurned;
+	return totalProduced - totalBurned;
 }
 
 void Organism::update(float deltaTime, World& world) {
@@ -33,7 +35,7 @@ void Organism::update(float deltaTime, World& world) {
 		die();
 		return;
 	}
-	metabolize(deltaTime);
+	metabolize(deltaTime, world);
 	age += deltaTime;
 	if (age >= MulticellConfig::MAX_AGE_SECONDS) {
 		die();
@@ -81,19 +83,62 @@ void Organism::update(float deltaTime, World& world) {
 		world.getWidth(), world.getHeight());
 	const Vec2 direction = toTarget.normalize();
 	if (direction.lengthSquared() > 0.0f) {
-		position += direction * (MulticellConfig::MOVEMENT_SPEED * deltaTime);
-		orientation = std::atan2(direction.y, direction.x);
-		syncCellPositions();
+		move(deltaTime, world, direction);
 	}
 }
 
-void Organism::wander(float deltaTime, World& world) {
-	std::uniform_real_distribution<float> angleDist(0.0f, 2.0f * PI);
-	const float angle = angleDist(world.getRng());
-	const Vec2 direction(std::cos(angle), std::sin(angle));
-	position += direction * (MulticellConfig::WANDER_SPEED * deltaTime);
-	orientation = angle;
+void Organism::move(float deltaTime, World& world, Vec2 directionNormalized) {
+	applyMotorForce(deltaTime, directionNormalized, MulticellConfig::MOVEMENT_SPEED);
+}
+
+void Organism::applyMotorForce(float deltaTime, Vec2 desiredDirection, float maxSpeed) {
+	Vec2 morphology(0.0f, 0.0f);
+	for (const auto& cell : cells) {
+		if (cell && cell->isAlive() && cell->getTraits().motorPct > 0.0f) {
+			const Vec2 polar = cell->getPolarCoords();
+			if (polar.y > 1e-6f) {
+				morphology += Vec2(std::cos(polar.x), std::sin(polar.x)) * cell->getTraits().motorPct;
+			}
+		}
+	}
+	if (desiredDirection.lengthSquared() > 1e-12f) {
+		const float desiredAngle = std::atan2(desiredDirection.y, desiredDirection.x);
+		const float morphologyAngle = morphology.lengthSquared() > 1e-12f
+			? std::atan2(morphology.y, morphology.x) : 0.0f;
+		const float targetOrientation = desiredAngle - morphologyAngle;
+		const float angleDelta = wrapAngle(targetOrientation - orientation);
+		const float maxStep = MulticellConfig::ORGANISM_TURN_RATE * deltaTime;
+		orientation += std::clamp(angleDelta, -maxStep, maxStep);
+	}
 	syncCellPositions();
+
+	Vec2 force(0.0f, 0.0f);
+	for (const auto& cell : cells) {
+		if (cell && cell->isAlive()) {
+			force += cell->genForce(orientation);
+		}
+	}
+	const float thrust = force.length();
+	if (thrust <= 1e-6f) {
+		return;
+	}
+	const float speed = maxSpeed * std::min(thrust, 100.0f) / 100.0f;
+	position += force.normalize() * (speed * deltaTime);
+	syncCellPositions();
+}
+
+void Organism::wander(float deltaTime, World& world) {
+	wanderTimer -= deltaTime;
+	if (wanderTimer <= 0.0f) {
+		std::uniform_real_distribution<float> angleDist(0.0f, 2.0f * PI);
+		std::uniform_real_distribution<float> durationDist(
+			MulticellConfig::WANDER_DIRECTION_MIN_SECONDS,
+			MulticellConfig::WANDER_DIRECTION_MAX_SECONDS);
+		const float angle = angleDist(world.getRng());
+		wanderDirection = Vec2(std::cos(angle), std::sin(angle));
+		wanderTimer = durationDist(world.getRng());
+	}
+	applyMotorForce(deltaTime, wanderDirection, MulticellConfig::WANDER_SPEED);
 }
 
 template<typename Func>
@@ -146,8 +191,12 @@ Vec2 Organism::getCenterOfMass() const {
 
 void Organism::syncCellPositions() {
 	for (auto& cell : cells) {
-		cell->setPosition(position + polarToCartesian(cell->getPolarCoords(), orientation));
-		cell->setHeading(orientation);
+		const Vec2 offset = polarToCartesian(cell->getPolarCoords(), orientation);
+		cell->setPosition(position + offset);
+		// Cells face radially outward from the organism center; a cell at the
+		// exact center falls back to the body orientation.
+		cell->setHeading(offset.lengthSquared() > 1e-6f
+			? std::atan2(offset.y, offset.x) : orientation);
 	}
 }
 
@@ -247,7 +296,10 @@ void Organism::createOffspring(World& world) {
 	const float newOrientation = std::uniform_real_distribution<float>(0.0f, 2.0f * PI)(world.getRng());
 	Genome childGenome = genome;
 	childGenome.mutateCellTraits(world.getRng());
-	auto child = std::make_unique<Organism>(newPosition, newOrientation, childGenome);
+	std::uniform_real_distribution<float> offsetAngleDist(0.0f, 2.0f * PI);
+	std::uniform_real_distribution<float> offsetRangeDist(2.0f, 8.0f);
+	const Vec2 childOffset(offsetAngleDist(world.getRng()), offsetRangeDist(world.getRng()));
+	auto child = std::make_unique<Organism>(newPosition, newOrientation, childGenome, childOffset);
 	for (auto& cell : child->cells) {
 		if (cell && cell->isAlive()) {
 			cell->setEnergy(MulticellConfig::OFFSPRING_ENERGY);
