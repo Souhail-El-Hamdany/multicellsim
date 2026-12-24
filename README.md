@@ -4,6 +4,10 @@ MulticellSim is a C++20 / SFML evolutionary simulation workspace. The long-term 
 
 The current build is an experimental foundation plus a working unicellular survival loop: organisms sense food, move, eat, metabolize, starve or age out, and reproduce asexually when they have enough energy. Heritable cell traits mutate each generation, the renderer draws each cell's vision cone, and producer cells can now harvest a radial light gradient for energy. It is intentionally incomplete: adhesion, differentiation, and energy storage are still being built in phases.
 
+## Project wiki
+
+The [project Wiki](https://github.com/Souhail-El-Hamdany/multicellsim/wiki) contains detailed guides and reference pages. Its Markdown source is maintained in [`wiki/` on the `docs/repository-wiki` branch](https://github.com/Souhail-El-Hamdany/multicellsim/tree/docs/repository-wiki/wiki). For the manual publishing workflow, see the [wiki contributing guide](https://github.com/Souhail-El-Hamdany/multicellsim/blob/docs/repository-wiki/wiki/Contributing.md#publishing-the-wiki).
+
 ## Vision
 
 The simulation starts with simple one-cell organisms and gradually introduces mechanisms that could make multicellularity possible:
