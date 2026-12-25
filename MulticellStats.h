@@ -12,6 +12,11 @@ struct MulticellStats {
 
 	float avgOrganismEnergy = 0.0f;
 	float avgCellEnergy = 0.0f;
+
+	// Energy flux over the last update interval.
+	float energyProduced = 0.0f;
+	float energyConsumed = 0.0f;
+	float energyMetabolized = 0.0f;
 	float avgCellsPerOrganism = 0.0f;
 	int maxCellsPerOrganism = 0;
 

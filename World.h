@@ -13,6 +13,12 @@
 #include <unordered_set>
 #include <vector>
 
+enum class LightMode {
+	Uniform,
+	RadialCenter,
+	RadialEdge
+};
+
 class World {
 private:
 	float width;
@@ -33,6 +39,12 @@ private:
 	int deaths = 0;
 
 	float lightLevel = MulticellConfig::LIGHT_LEVEL;
+	LightMode lightMode = LightMode::RadialCenter;
+
+	// Energy flux accumulated during the current update interval (reset each tick).
+	float energyProduced = 0.0f;
+	float energyConsumed = 0.0f;
+	float energyMetabolized = 0.0f;
 
 	void processQueues();
 
@@ -64,6 +76,16 @@ public:
 	float getLightLevel(Vec2 pos) const;
 	float getLightLevel() const { return lightLevel; }
 	void setLightLevel(float level) { lightLevel = std::max(0.0f, level); }
+	LightMode getLightMode() const { return lightMode; }
+	void setLightMode(LightMode mode) { lightMode = mode; }
+
+	void addEnergyProduced(float amount) { energyProduced += std::max(0.0f, amount); }
+	void addEnergyConsumed(float amount) { energyConsumed += std::max(0.0f, amount); }
+	void addEnergyMetabolized(float amount) { energyMetabolized += std::max(0.0f, amount); }
+	void resetEnergyFlux() { energyProduced = energyConsumed = energyMetabolized = 0.0f; }
+	float getEnergyProduced() const { return energyProduced; }
+	float getEnergyConsumed() const { return energyConsumed; }
+	float getEnergyMetabolized() const { return energyMetabolized; }
 
 	const std::vector<std::unique_ptr<Organism>>& getOrganisms() const { return organisms; }
 	const std::vector<std::unique_ptr<Food>>& getFoods() const { return foods; }

@@ -166,6 +166,8 @@ void testDataLogger() {
 	check(contents.find("avg_consumer_pct") != std::string::npos &&
 		contents.find("stddev_sensor_pct") != std::string::npos,
 		"logger: trait stat columns in header");
+	check(contents.find("energy_produced,energy_consumed,energy_metabolized") != std::string::npos,
+		"logger: energy flux columns in header");
 	check(contents.find("55.5") != std::string::npos && contents.find("3.25") != std::string::npos,
 		"logger: trait stat values in row");
 	input.close();
@@ -672,6 +674,58 @@ void testProducerEnergy() {
 	world.setLightLevel(0.0f);
 	check(world.getLightLevel(Vec2(400.0f, 400.0f)) == 0.0f,
 		"light: ambient level zeroes the field");
+
+	world.setLightLevel(MulticellConfig::LIGHT_LEVEL);
+	world.setLightMode(LightMode::Uniform);
+	check(std::fabs(world.getLightLevel(Vec2(0.0f, 0.0f)) - MulticellConfig::LIGHT_LEVEL) < 0.001f &&
+		std::fabs(world.getLightLevel(Vec2(400.0f, 400.0f)) - MulticellConfig::LIGHT_LEVEL) < 0.001f,
+		"light: uniform mode is flat");
+	world.setLightMode(LightMode::RadialEdge);
+	check(world.getLightLevel(Vec2(0.0f, 0.0f)) > world.getLightLevel(Vec2(400.0f, 400.0f)),
+		"light: edge mode inverts the gradient");
+	world.setLightMode(LightMode::RadialCenter);
+}
+
+void testEnergyAccounting() {
+	std::cout << "-- Energy flux accounting --" << std::endl;
+	constexpr float dt = 1.0f / 60.0f;
+
+	World world(800.0f, 800.0f);
+	world.reset(41u);
+	world.setLightMode(LightMode::Uniform);
+	world.setLightLevel(1.0f);
+
+	Genome genome;
+	genome.traits.producerPct = 100.0f;
+	genome.traits.consumerPct = 0.0f;
+	genome.traits.sensorPct = 0.0f;
+	genome.traits.motorPct = 0.0f;
+	genome.traits.storagePct = 0.0f;
+	genome.traits.metabolismRate = 0.5f;
+	genome.traits.senseRange = 1.0f;
+
+	auto organism = std::make_unique<Organism>(Vec2(400.0f, 400.0f), 0.0f, genome, Vec2(0.0f, 0.0f));
+	organism->getCells()[0]->setEnergy(10.0f);
+	world.addOrganism(std::move(organism));
+
+	for (int i = 0; i < 60; ++i) {
+		world.update(dt);
+	}
+	const MulticellStats stats = world.getStats();
+
+	const float expectedPerTick = 100.0f * dt * 1.0f *
+		MulticellConfig::PRODUCER_ENERGY_PER_LIGHT_UNIT / 100.0f;
+	check(std::fabs(stats.energyProduced - expectedPerTick * 60.0f) < 0.01f,
+		"flux: light production accumulates over interval");
+	check(std::fabs(stats.energyMetabolized - 0.5f * dt * 60.0f) < 0.01f,
+		"flux: metabolism burn accumulates over interval");
+	check(stats.energyConsumed == 0.0f, "flux: no consumption without consumers");
+
+	world.resetEnergyFlux();
+	world.update(dt);
+	const MulticellStats afterReset = world.getStats();
+	check(afterReset.energyProduced < stats.energyProduced,
+		"flux: counters reset between intervals");
 }
 
 void testSimulationFixedStep() {
@@ -711,6 +765,7 @@ int runAll() {
 	testVisionCone();
 	testMotorLocomotion();
 	testProducerEnergy();
+	testEnergyAccounting();
 	testSimulationFixedStep();
 	std::cout << "===============================\n";
 	if (failures == 0) {

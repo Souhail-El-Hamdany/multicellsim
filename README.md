@@ -55,7 +55,9 @@ Current biological scope is deliberately narrow:
 - Cells carry heritable traits: radius, consumer/producer/storage/sensor/motor percentages, sense range, FOV, and metabolism rate. Percentages gate abilities (`consumerPct` → eating, `sensorPct` → food sensing, `motorPct` → propulsion, `producerPct` → light harvesting). Storage ability is not mechanically implemented yet.
 - FOV and sense range are derived during mutation and founder randomization; the range cap scales with `sqrt(sensorPct)` so low-sensor cells keep usable range.
 - Founders spawn with viable-biased randomized genomes (consumer/sensor/motor heavy, producer/storage light), orientations, starting energies, and cell polar offsets; ability percentages renormalize to sum to 100.
-- A radial light gradient (brightest at world center, dark at edges) is owned by `World`; `producerPct` cells convert light into energy continuously each tick via `Cell::produceEnergy`, capped at `CELL_MAX_ENERGY`. `World::setLightLevel` allows runtime light-level sweeps for experiments.
+- A selectable light distribution is owned by `World`: `uniform`, `radial` (bright center, default), or `edge` (bright rim), scaled by `World::setLightLevel`. `producerPct` cells convert light into energy continuously each tick via `Cell::produceEnergy`, capped at `CELL_MAX_ENERGY`.
+- Energy flux accounting: produced/consumed/metabolized totals accumulate per log interval and are exported as `energy_produced,energy_consumed,energy_metabolized` CSV columns.
+- CLI: `--light-mode uniform|radial|edge` and `--light-level F` for headless and interactive runs.
 - Metabolism drains cell energy every tick at the cell's trait rate; production is applied before the burn so producers can fund their own metabolism. Organisms die from starvation at zero energy or from `MAX_AGE_SECONDS`.
 - Reproduction is seed-deterministic asexual reproduction with mutation: the child inherits a mutated copy of the parent's `Genome`, pays nothing itself, and the parent pays `REPRODUCTION_COST`.
 - Motor propulsion is centripetal: motor cells push toward the organism center and the organism recoils along the vector sum of motor-cell offsets. The body rotates at a limited turn rate so net thrust points at the target; symmetric motor layouts cancel out, and speed scales with net thrust. Wander headings persist for a randomized interval instead of re-rolling every tick. There is no adhesion, differentiation, or light/producer mechanics yet.
@@ -124,6 +126,8 @@ Useful CLI options:
 - `--ticks N` — number of fixed steps.
 - `--seed S` — deterministic seed, or `random`.
 - `--csv PATH` — CSV output path.
+- `--light-mode uniform|radial|edge` — light distribution (default `radial`).
+- `--light-level F` — ambient light intensity override.
 
 CSV columns currently logged:
 
@@ -132,7 +136,8 @@ time, organisms, unicellular, multicellular, cells, food, births, deaths,
 avg_organism_energy, avg_cell_energy, avg_cells_per_organism, max_cells_per_organism,
 avg_consumer_pct, stddev_consumer_pct, avg_motor_pct, stddev_motor_pct,
 avg_producer_pct, stddev_producer_pct, avg_sensor_pct, stddev_sensor_pct,
-avg_storage_pct, stddev_storage_pct
+avg_storage_pct, stddev_storage_pct,
+energy_produced, energy_consumed, energy_metabolized
 ```
 
 ## Roadmap
@@ -140,7 +145,7 @@ avg_storage_pct, stddev_storage_pct
 The implementation is organized into research phases. Each phase should establish a measurable baseline before adding more complexity.
 
 - Phase 1 — Unicellular baseline: food, movement, metabolism, mortality, asexual reproduction, heritable traits, mutation, trait statistics, and a 10-seed baseline experiment are done; parameter tuning continues.
-- Phase 2 — Environmental energy sources: radial light gradient and producer-cell energy generation done (2.1); food-vs-light distribution comparison (2.2) and energy accounting in logs (2.3) remain.
+- Phase 2 — Environmental energy sources: complete. Light distribution modes (2.1/2.2) and energy accounting (2.3) are done; see experiment results below.
 - Phase 3 — Genetic architecture: scalable genome representation and mutation/crossover strategy.
 - Phase 4 — Cell division and adhesion: cellular aggregates, attachment rules, stability.
 - Phase 5 — Energy storage and cooperation: storage cells and energy transfer.
@@ -206,7 +211,25 @@ Observations (not conclusions):
 - `producerPct` stays small but nonzero (~7–13): producers gain a foothold near the light center without dominating — a reasonable starting point for Phase 2.2 distribution comparisons.
 - `consumerPct` continues drifting down (~19–27), consistent with the partial-intake effect noted in Phase 1.7; whether that is adaptive or a renormalization artifact remains an open question.
 
-Pipeline so far: Phase 1 unicellular baseline → trait statistics → founder genome randomization (regression) → movement/FOV fixes → Phase 2.1 light + producer mechanics → stabilization tuning. Open tuning questions: whether producer income should carry more weight near the light center, and whether the consumer/sensor drift is adaptive or neutral.
+Pipeline so far: Phase 1 unicellular baseline → trait statistics → founder genome randomization (regression) → movement/FOV fixes → Phase 2.1 light + producer mechanics → stabilization tuning → Phase 2.2/2.3 light-mode comparison and energy accounting. Open tuning questions: whether producer income should carry more weight near the light center, and whether the consumer/sensor drift is adaptive or neutral.
+
+### Phase 2.2/2.3 experiment — light distribution comparison + energy accounting
+
+Setup: 3 light modes (`uniform`, `radial` bright-center, `edge` bright-rim) × 10 seeds × 36,000 ticks, all other config identical. New CSV columns `energy_produced,energy_consumed,energy_metabolized` are per-1-second-interval totals, averaged over each run below.
+
+| mode | mean org | avg energy | consumer % | motor % | producer % | energy produced/s | energy consumed/s |
+|------|---------:|-----------:|-----------:|--------:|-----------:|------------------:|------------------:|
+| uniform | 92.0 | 51.9 | 25.0 | 31.9 | 8.3 | 3.51 | 164.0 |
+| radial  | 91.9 | 51.5 | 25.2 | 31.3 | 8.8 | 2.57 | 160.3 |
+| edge    | 93.1 | 52.9 | 24.9 | 31.9 | 8.4 | 1.19 | 168.1 |
+
+Observations (not conclusions):
+
+- **All modes are stable** — no extinction in any of the 30 runs; light distribution does not threaten viability at current parameters.
+- **Trait drift is nearly identical across modes** (producer ~8–9%, consumer ~25%, motor ~32%): producer specialization is not yet responding to light geography.
+- **Energy consumed (~160/s) dwarfs energy produced (~1–4/s)** — food accounts for roughly 98% of gross energy income. Light is currently a negligible subsidy, which explains why producer traits aren't under strong selection.
+- Produced flux tracks the spatial distribution as expected (uniform > radial > edge mean light), but the absolute magnitude is too small to matter demographically.
+- Implication for later phases: if producer cells are ever to matter, `PRODUCER_ENERGY_PER_LIGHT_UNIT` likely needs to be substantially higher, or food income reduced — otherwise light is decorative. That is a Phase 3+/experiment-design decision, not a bug.
 
 ## Experimental methodology
 

@@ -28,7 +28,7 @@ private:
 	template<typename Func>
 	Cell* closestCellTo(Vec2 target, const World& world, Func predicate) const;
 	void wander(float deltaTime, World& world);
-	float metabolize(float deltaTime, World& world);
+	void metabolize(float deltaTime, World& world);
 	void applyMotorForce(float deltaTime, Vec2 desiredDirection, float maxSpeed);
 
 public:

@@ -15,16 +15,13 @@ Organism::Organism(Vec2 position, float orientation, const Genome& genome, Vec2 
 	addCell(std::make_unique<Cell>(cellOffset, genome.traits));
 }
 
-float Organism::metabolize(float deltaTime, World& world) {
-	float totalBurned = 0.0f;
-	float totalProduced = 0.0f;
+void Organism::metabolize(float deltaTime, World& world) {
 	for (auto& cell : cells) {
 		if (cell && cell->isAlive()) {
-			totalProduced += cell->produceEnergy(deltaTime, world.getLightLevel(cell->getPosition()));
-			totalBurned += cell->metabolize(deltaTime);
+			world.addEnergyProduced(cell->produceEnergy(deltaTime, world.getLightLevel(cell->getPosition())));
+			world.addEnergyMetabolized(cell->metabolize(deltaTime));
 		}
 	}
-	return totalProduced - totalBurned;
 }
 
 void Organism::update(float deltaTime, World& world) {
@@ -72,7 +69,7 @@ void Organism::update(float deltaTime, World& world) {
 	const Vec2 toFood = toroidalDelta(eater->getPosition(), targetFood->getPosition(),
 		world.getWidth(), world.getHeight());
 	if (toFood.lengthSquared() <= eatRadius * eatRadius) {
-		eater->consumeFood(targetFood, MulticellConfig::CELL_MAX_ENERGY);
+		world.addEnergyConsumed(eater->consumeFood(targetFood, MulticellConfig::CELL_MAX_ENERGY));
 		if (!targetFood->isAlive()) {
 			targetFood = nullptr;
 		}

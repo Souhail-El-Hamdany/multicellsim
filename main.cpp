@@ -19,6 +19,8 @@ struct CliArgs {
 	unsigned int seed = MulticellConfig::SIMULATION_SEED;
 	bool randomSeed = false;
 	std::string csvPath;
+	LightMode lightMode = LightMode::RadialCenter;
+	float lightLevel = -1.0f; // negative = keep world default
 };
 
 void printUsage(const char* argv0) {
@@ -30,7 +32,9 @@ void printUsage(const char* argv0) {
 		<< "  --ticks N      number of fixed steps for --headless (default 36000)\n"
 		<< "  --seed S       RNG seed, or 'random' for a random seed (default "
 		<< MulticellConfig::SIMULATION_SEED << ")\n"
-		<< "  --csv PATH     output CSV path (default: next to the exe)\n";
+		<< "  --csv PATH     output CSV path (default: next to the exe)\n"
+		<< "  --light-mode M  light distribution: uniform | radial | edge (default radial)\n"
+		<< "  --light-level F ambient light intensity (default " << MulticellConfig::LIGHT_LEVEL << ")\n";
 }
 
 bool parseArgs(int argc, char* argv[], CliArgs& args) {
@@ -68,6 +72,20 @@ bool parseArgs(int argc, char* argv[], CliArgs& args) {
 			if (!value) return false;
 			args.csvPath = value;
 		}
+		else if (arg == "--light-mode") {
+			const char* value = nextValue();
+			if (!value) return false;
+			const std::string mode = value;
+			if (mode == "uniform") args.lightMode = LightMode::Uniform;
+			else if (mode == "radial") args.lightMode = LightMode::RadialCenter;
+			else if (mode == "edge") args.lightMode = LightMode::RadialEdge;
+			else return false;
+		}
+		else if (arg == "--light-level") {
+			const char* value = nextValue();
+			if (!value) return false;
+			args.lightLevel = std::strtof(value, nullptr);
+		}
 		else {
 			return false;
 		}
@@ -75,9 +93,17 @@ bool parseArgs(int argc, char* argv[], CliArgs& args) {
 	return args.ticks > 0;
 }
 
+void applyEnvironmentArgs(Simulation& simulation, const CliArgs& args) {
+	simulation.getWorld().setLightMode(args.lightMode);
+	if (args.lightLevel >= 0.0f) {
+		simulation.getWorld().setLightLevel(args.lightLevel);
+	}
+}
+
 int runHeadless(const CliArgs& args, unsigned int seed) {
 	Simulation simulation(1.0f, sf::Clock());
 	simulation.startSim(seed, args.csvPath);
+	applyEnvironmentArgs(simulation, args);
 
 	const auto wallStart = std::chrono::steady_clock::now();
 	for (int i = 0; i < args.ticks; ++i) {
@@ -128,6 +154,7 @@ int main(int argc, char* argv[]) {
 	Renderer renderer(window, simulation);
 
 	simulation.startSim(seed, args.csvPath);
+	applyEnvironmentArgs(simulation, args);
 	while (window.isOpen()) {
 		while (const std::optional event = window.pollEvent()) {
 			if (event->is<sf::Event::Closed>()) {

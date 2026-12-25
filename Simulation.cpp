@@ -57,7 +57,11 @@ void Simulation::stepFixed() {
 		snapshot.stdDevProducerPct = stats.stdDevProducerPct;
 		snapshot.stdDevSensorPct = stats.stdDevSensorPct;
 		snapshot.stdDevStoragePct = stats.stdDevStoragePct;
+		snapshot.energyProduced = stats.energyProduced;
+		snapshot.energyConsumed = stats.energyConsumed;
+		snapshot.energyMetabolized = stats.energyMetabolized;
 		logger.logSnapshot(snapshot);
+		world.resetEnergyFlux();
 	}
 }
 

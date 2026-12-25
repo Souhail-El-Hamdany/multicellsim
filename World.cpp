@@ -21,6 +21,7 @@ void World::reset(unsigned int newSeed) {
 	foodGrid.clear();
 	births = 0;
 	deaths = 0;
+	resetEnergyFlux();
 	setSeed(newSeed);
 }
 
@@ -179,6 +180,9 @@ MulticellStats World::getStats() const {
 	MulticellStats stats;
 	stats.births = births;
 	stats.deaths = deaths;
+	stats.energyProduced = energyProduced;
+	stats.energyConsumed = energyConsumed;
+	stats.energyMetabolized = energyMetabolized;
 	for (const auto& food : foods) {
 		if (food && food->isAlive()) {
 			++stats.foodCount;
@@ -269,11 +273,15 @@ Vec2 World::wrapPosition(const Vec2& pos) const {
 }
 
 float World::getLightLevel(Vec2 pos) const {
+	if (lightMode == LightMode::Uniform) {
+		return lightLevel;
+	}
 	// light disperses the farther away from the center of the world
 	const Vec2 center(width * 0.5f, height * 0.5f);
 	const Vec2 delta = toroidalDelta(pos, center, width, height);
 	const float distanceSquaredFromCenter = delta.lengthSquared();
 	const float maxDistance = std::sqrt(width * width + height * height) * 0.5f;
-	const float gradient = 1.0f - distanceSquaredFromCenter / (maxDistance * maxDistance);
+	const float normalized = distanceSquaredFromCenter / (maxDistance * maxDistance);
+	const float gradient = lightMode == LightMode::RadialCenter ? 1.0f - normalized : normalized;
 	return std::max(0.0f, lightLevel * gradient);
 }
