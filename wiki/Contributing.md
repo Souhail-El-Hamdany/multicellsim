@@ -36,3 +36,19 @@ Update this wiki when:
 - configuration names or CLI behavior change
 - a reproducible baseline produces important results
 - a failed approach reveals a useful design constraint
+
+## Publishing the wiki
+
+The Markdown files in `wiki/` on the `docs/repository-wiki` branch are the source of truth; the GitHub Wiki is a published copy. After editing the source files, publish them with:
+
+```sh
+git clone --branch docs/repository-wiki https://github.com/Souhail-El-Hamdany/multicellsim.git multicellsim-source
+git clone https://github.com/Souhail-El-Hamdany/multicellsim.wiki.git multicellsim-wiki
+cp multicellsim-source/wiki/*.md multicellsim-wiki/
+cd multicellsim-wiki
+git add -A
+git commit -m "Sync wiki from docs/repository-wiki"
+git push
+```
+
+If a source page is removed, remove the corresponding page from `multicellsim-wiki/` before staging so the published Wiki does not retain a stale page.
