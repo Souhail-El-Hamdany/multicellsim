@@ -33,4 +33,17 @@ struct SimSnapshot {
 	float stdDevProducerPct = 0.0f;
 	float stdDevSensorPct = 0.0f;
 	float stdDevStoragePct = 0.0f;
+
+	float avgRadius = 0.0f;
+	float avgSenseRange = 0.0f;
+	float avgMetabolismRate = 0.0f;
+
+	float stdDevRadius = 0.0f;
+	float stdDevSenseRange = 0.0f;
+	float stdDevMetabolismRate = 0.0f;
+
+	float avgGenomeCells = 0.0f;
+
+	float genomeDiversity = 0.0f;
+	float mutationRate = 0.0f;
 };

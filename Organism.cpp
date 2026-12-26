@@ -11,8 +11,11 @@
 
 Organism::Organism(Vec2 position, float orientation, const Genome& genome, Vec2 cellOffset)
 	: position(position), orientation(orientation), alive(true), targetFood(nullptr), genome(genome) {
-	cells.reserve(1);
-	addCell(std::make_unique<Cell>(cellOffset, genome.traits));
+	const auto phenotype = genome.develop();
+	cells.reserve(phenotype.size());
+	for (const auto& traits : phenotype) {
+		addCell(std::make_unique<Cell>(cellOffset, traits));
+	}
 }
 
 void Organism::metabolize(float deltaTime, World& world) {
@@ -292,7 +295,7 @@ void Organism::createOffspring(World& world) {
 	const Vec2 newPosition = world.wrapPosition(nearParent);
 	const float newOrientation = std::uniform_real_distribution<float>(0.0f, 2.0f * PI)(world.getRng());
 	Genome childGenome = genome;
-	childGenome.mutateCellTraits(world.getRng());
+	childGenome.mutate(world.getRng(), MulticellConfig::MUTATION_RATE);
 	std::uniform_real_distribution<float> offsetAngleDist(0.0f, 2.0f * PI);
 	std::uniform_real_distribution<float> offsetRangeDist(2.0f, 8.0f);
 	const Vec2 childOffset(offsetAngleDist(world.getRng()), offsetRangeDist(world.getRng()));

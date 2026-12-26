@@ -31,4 +31,19 @@ struct MulticellStats {
 	float stdDevProducerPct = 0.0f;
 	float stdDevSensorPct = 0.0f;
 	float stdDevStoragePct = 0.0f;
+
+	float avgRadius = 0.0f;
+	float avgSenseRange = 0.0f;
+	float avgMetabolismRate = 0.0f;
+
+	float stdDevRadius = 0.0f;
+	float stdDevSenseRange = 0.0f;
+	float stdDevMetabolismRate = 0.0f;
+
+	// Mean number of blueprint cell slots per organism genome (Phase 4: >1).
+	float avgGenomeCells = 0.0f;
+
+	// Mean pairwise distance between organisms' normalized blueprint trait
+	// vectors (primary slot). 0 when fewer than two organisms are alive.
+	float genomeDiversity = 0.0f;
 };

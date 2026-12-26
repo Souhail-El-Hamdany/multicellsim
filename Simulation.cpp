@@ -57,6 +57,15 @@ void Simulation::stepFixed() {
 		snapshot.stdDevProducerPct = stats.stdDevProducerPct;
 		snapshot.stdDevSensorPct = stats.stdDevSensorPct;
 		snapshot.stdDevStoragePct = stats.stdDevStoragePct;
+		snapshot.avgRadius = stats.avgRadius;
+		snapshot.avgSenseRange = stats.avgSenseRange;
+		snapshot.avgMetabolismRate = stats.avgMetabolismRate;
+		snapshot.stdDevRadius = stats.stdDevRadius;
+		snapshot.stdDevSenseRange = stats.stdDevSenseRange;
+		snapshot.stdDevMetabolismRate = stats.stdDevMetabolismRate;
+		snapshot.avgGenomeCells = stats.avgGenomeCells;
+		snapshot.genomeDiversity = stats.genomeDiversity;
+		snapshot.mutationRate = MulticellConfig::MUTATION_RATE;
 		snapshot.energyProduced = stats.energyProduced;
 		snapshot.energyConsumed = stats.energyConsumed;
 		snapshot.energyMetabolized = stats.energyMetabolized;

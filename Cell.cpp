@@ -39,7 +39,7 @@ float Cell::metabolize(float deltaTime) {
 		return 0.0f;
 	}
 
-	const float cost = traits.metabolismRate * deltaTime;
+	const float cost = traits.metabolismRate * deltaTime * traits.radius;
 	const float available = std::max(0.0f, energy);
 	const float burned = std::min(cost, available);
 	energy = available - burned;
@@ -96,7 +96,7 @@ Vec2 Cell::genForce(float bodyRotation) const {
 	if (dist < 1e-6f || traits.motorPct <= 0.0f) {
 		return Vec2(0.0f, 0.0f);
 	}
-	return offset * (traits.motorPct / dist);
+	return offset * (traits.motorPct * traits.radius / dist);
 }
 
 float Cell::produceEnergy(float deltaTime, float lightLevel) {
@@ -104,7 +104,7 @@ float Cell::produceEnergy(float deltaTime, float lightLevel) {
 		return 0.0f;
 	}
 
-	const float produced = traits.producerPct * deltaTime * lightLevel *
-		MulticellConfig::PRODUCER_ENERGY_PER_LIGHT_UNIT / 100.0f;
+	const float produced = traits.producerPct * deltaTime * lightLevel * traits.radius * traits.radius
+		* MulticellConfig::PRODUCER_ENERGY_PER_LIGHT_UNIT / 100.0f;
 	return gainEnergy(produced, MulticellConfig::CELL_MAX_ENERGY);
 }

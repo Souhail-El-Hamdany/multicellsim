@@ -1,7 +1,6 @@
 #pragma once
 
 #include <string>
-
 namespace MulticellConfig {
 	inline const std::string DATA_LOG_FILE = "multicell_data.csv";
 
@@ -36,7 +35,14 @@ namespace MulticellConfig {
 	inline constexpr float OFFSPRING_ENERGY = 30.0f;
 	inline constexpr int MAX_POPULATION = 100;
 	inline constexpr float REPRODUCTION_COOLDOWN = 5.0f;
+	inline float MUTATION_RATE = 0.25f; // per-gene probability per reproduction; runtime-settable for experiments
 
 	inline constexpr float LIGHT_LEVEL = 1.0f;
 	inline constexpr float PRODUCER_ENERGY_PER_LIGHT_UNIT = 0.5f;
+
+	inline constexpr float GENOME_RADIUS_MIN = 0.5f;
+	inline constexpr float GENOME_RADIUS_MAX = 5.0f;
+
+	inline constexpr float GENOME_METABOLISM_MIN = 0.1f;
+	inline constexpr float GENOME_METABOLISM_MAX = 1.0f;
 }

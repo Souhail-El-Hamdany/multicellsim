@@ -128,6 +128,7 @@ Useful CLI options:
 - `--csv PATH` — CSV output path.
 - `--light-mode uniform|radial|edge` — light distribution (default `radial`).
 - `--light-level F` — ambient light intensity override.
+- `--mutation-rate F` — per-gene mutation probability override (clamped to [0,1]).
 
 CSV columns currently logged:
 
@@ -137,7 +138,10 @@ avg_organism_energy, avg_cell_energy, avg_cells_per_organism, max_cells_per_orga
 avg_consumer_pct, stddev_consumer_pct, avg_motor_pct, stddev_motor_pct,
 avg_producer_pct, stddev_producer_pct, avg_sensor_pct, stddev_sensor_pct,
 avg_storage_pct, stddev_storage_pct,
-energy_produced, energy_consumed, energy_metabolized
+avg_radius, stddev_radius, avg_sense_range, stddev_sense_range,
+avg_metabolism_rate, stddev_metabolism_rate, avg_genome_cells,
+energy_produced, energy_consumed, energy_metabolized,
+genome_diversity, mutation_rate
 ```
 
 ## Roadmap
@@ -146,7 +150,7 @@ The implementation is organized into research phases. Each phase should establis
 
 - Phase 1 — Unicellular baseline: food, movement, metabolism, mortality, asexual reproduction, heritable traits, mutation, trait statistics, and a 10-seed baseline experiment are done; parameter tuning continues.
 - Phase 2 — Environmental energy sources: complete. Light distribution modes (2.1/2.2) and energy accounting (2.3) are done; see experiment results below.
-- Phase 3 — Genetic architecture: scalable genome representation and mutation/crossover strategy.
+- Phase 3 — Genetic architecture: gene-table genome with per-slot cell blueprints, `develop()` phenotype seam, configurable mutation rate, genome diversity stats, and a mutation-rate sweep are done; see experiment results below.
 - Phase 4 — Cell division and adhesion: cellular aggregates, attachment rules, stability.
 - Phase 5 — Energy storage and cooperation: storage cells and energy transfer.
 - Phase 6 — Sensor cells: directional FOV/range sensing integrated with spatial queries.
@@ -211,7 +215,7 @@ Observations (not conclusions):
 - `producerPct` stays small but nonzero (~7–13): producers gain a foothold near the light center without dominating — a reasonable starting point for Phase 2.2 distribution comparisons.
 - `consumerPct` continues drifting down (~19–27), consistent with the partial-intake effect noted in Phase 1.7; whether that is adaptive or a renormalization artifact remains an open question.
 
-Pipeline so far: Phase 1 unicellular baseline → trait statistics → founder genome randomization (regression) → movement/FOV fixes → Phase 2.1 light + producer mechanics → stabilization tuning → Phase 2.2/2.3 light-mode comparison and energy accounting. Open tuning questions: whether producer income should carry more weight near the light center, and whether the consumer/sensor drift is adaptive or neutral.
+Pipeline so far: Phase 1 unicellular baseline → trait statistics → founder genome randomization (regression) → movement/FOV fixes → Phase 2.1 light + producer mechanics → stabilization tuning → Phase 2.2/2.3 light-mode comparison and energy accounting → Phase 3 gene-table genome + mutation-rate sweep. Open tuning questions: whether producer income should carry more weight near the light center, and whether the consumer/sensor drift is adaptive or neutral.
 
 ### Phase 2.2/2.3 experiment — light distribution comparison + energy accounting
 
@@ -230,6 +234,27 @@ Observations (not conclusions):
 - **Energy consumed (~160/s) dwarfs energy produced (~1–4/s)** — food accounts for roughly 98% of gross energy income. Light is currently a negligible subsidy, which explains why producer traits aren't under strong selection.
 - Produced flux tracks the spatial distribution as expected (uniform > radial > edge mean light), but the absolute magnitude is too small to matter demographically.
 - Implication for later phases: if producer cells are ever to matter, `PRODUCER_ENERGY_PER_LIGHT_UNIT` likely needs to be substantially higher, or food income reduced — otherwise light is decorative. That is a Phase 3+/experiment-design decision, not a bug.
+
+### Phase 3.4 experiment — mutation-rate sweep
+
+Setup: 6 mutation rates (0.0, 0.05, 0.1, 0.25, 0.5, 1.0 per-gene probability) × 10 seeds × 36,000 ticks (600 sim-seconds), all other config identical. `--mutation-rate` is now a runtime CLI override; the rate in effect is logged per row in the `mutation_rate` column. A shorter 300s pass (18,000 ticks) was run first with identical qualitative results. Raw CSVs: `exp/mutation_sweep_600s/`; analyzer: `experiments/mutation_sweep/analyze.py`.
+
+| rate | extinct | mean trait stddev | mean genome diversity | mean births | mean final org |
+|-----:|--------:|------------------:|----------------------:|------------:|---------------:|
+| 0.00 | 0/10    | 3.23              | 0.262                 | 1155.6      | 100.0          |
+| 0.05 | 0/10    | 4.19              | 0.331                 | 1148.2      | 99.8           |
+| 0.10 | 0/10    | 4.80              | 0.323                 | 1170.2      | 100.0          |
+| 0.25 | 0/10    | 5.78              | 0.393                 | 1182.7      | 100.0          |
+| 0.50 | 0/10    | 6.95              | 0.431                 | 1171.4      | 100.0          |
+| 1.00 | 1/10    | 7.22              | 0.453                 | 1063.1      | 89.9           |
+
+Observations (not conclusions):
+
+- **Standing genetic variance scales monotonically with mutation rate** — trait stddev roughly doubles from rate 0 to 1.0, and genome diversity rises ~73%. Rate 0 still shows diversity ~0.26 because the 10 randomized founders seed the population; without mutation that founder variance persists.
+- **Survival is robust across rates in this environment** — every run at rate ≤0.5 saturates `MAX_POPULATION` (100) by t=600s. Food is abundant enough that selection cannot discriminate mutation regimes at this timescale.
+- **The only extinction is at rate 1.0** (seed 6, t≈85s, only 23 births) — an early-collapse event while the population was still small, plausibly founder bad luck rather than mutation load, but it is the only regime showing any cost. Births at rate 1.0 are ~9% below the other conditions, consistent with a small mutation-load effect on reproduction.
+- **The "intermediate rate maximizes persistence" hypothesis is neither supported nor refuted** — the current environment is too benign to make mutation rate a survival variable. Discriminating it requires harsher conditions (scarce food, weaker light, predation) where heritable variance actually trades off against error load. That is a Phase 9 experiment-design question.
+- Default `MUTATION_RATE = 0.25` remains reasonable: mid-range variance injection with no observed demographic cost.
 
 ## Experimental methodology
 

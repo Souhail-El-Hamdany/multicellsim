@@ -168,6 +168,9 @@ void testDataLogger() {
 		"logger: trait stat columns in header");
 	check(contents.find("energy_produced,energy_consumed,energy_metabolized") != std::string::npos,
 		"logger: energy flux columns in header");
+	check(contents.find("genome_diversity") != std::string::npos &&
+		contents.find("mutation_rate") != std::string::npos,
+		"logger: genome stat columns in header");
 	check(contents.find("55.5") != std::string::npos && contents.find("3.25") != std::string::npos,
 		"logger: trait stat values in row");
 	input.close();
@@ -204,23 +207,29 @@ void testFoodSystem() {
 	world.addFood(std::make_unique<Food>(Vec2(106.0f, 100.0f),
 		MulticellConfig::FOOD_ENERGY, MulticellConfig::FOOD_RADIUS));
 	Genome foodGenome;
-	foodGenome.traits.consumerPct = 100.0f;
-	const float startEnergy = MulticellConfig::REPRODUCTION_ENERGY_THRESHOLD - 1.0f;
+	foodGenome.primaryTraits().consumerPct = 98.0f;
+	foodGenome.primaryTraits().sensorPct = 2.0f;
+	// consumerPct is an assimilation fraction: each bite transfers only that
+	// percentage of the food's remaining energy, so the food takes several
+	// bites to deplete. Keep starting energy below the reproduction threshold
+	// so repeated feeding cannot trigger a birth during the test.
+	const float startEnergy = 10.0f;
 	auto eater = std::make_unique<Organism>(Vec2(100.0f, 100.0f), 0.0f, foodGenome);
 	eater->getCells()[0]->setEnergy(startEnergy);
 	world.addOrganism(std::move(eater));
 
 	const float dt = 1.0f / 60.0f;
-	world.update(dt);
+	for (int i = 0; i < 10 && world.getStats().foodCount > MulticellConfig::TARGET_FOOD_COUNT; ++i) {
+		world.update(dt);
+	}
 	const MulticellStats stats = world.getStats();
 	check(stats.foodCount == MulticellConfig::TARGET_FOOD_COUNT,
 		"food: consumed food removed and target restored");
 	check(stats.organismCount == 1 && stats.totalCellCount == 1,
 		"food: organism remains unicellular");
 
-	const float expectedEnergy = startEnergy + MulticellConfig::FOOD_ENERGY -
-		MulticellConfig::CELL_METABOLISM_RATE * dt;
 	const float actualEnergy = world.getOrganisms().front()->getTotalEnergy();
+	const float expectedEnergy = startEnergy + stats.energyConsumed - stats.energyMetabolized;
 	check(std::fabs(actualEnergy - expectedEnergy) < 0.001f,
 		"food: energy transferred from food to cell");
 }
@@ -376,11 +385,11 @@ bool traitsEqual(const CellTraits& a, const CellTraits& b) {
 std::unique_ptr<Organism> makeOrganismWithTraits(Vec2 position,
 	float consumer, float motor, float producer, float sensor, float storage) {
 	Genome genome;
-	genome.traits.consumerPct = consumer;
-	genome.traits.motorPct = motor;
-	genome.traits.producerPct = producer;
-	genome.traits.sensorPct = sensor;
-	genome.traits.storagePct = storage;
+	genome.primaryTraits().consumerPct = consumer;
+	genome.primaryTraits().motorPct = motor;
+	genome.primaryTraits().producerPct = producer;
+	genome.primaryTraits().sensorPct = sensor;
+	genome.primaryTraits().storagePct = storage;
 	return std::make_unique<Organism>(position, 0.0f, genome);
 }
 
@@ -427,11 +436,11 @@ void testGenomeTraitsAndMutation() {
 	std::cout << "-- Genome traits, inheritance, and mutation --" << std::endl;
 
 	Genome customGenome;
-	customGenome.traits.radius = 2.5f;
-	customGenome.traits.consumerPct = 80.0f;
-	customGenome.traits.sensorPct = 20.0f;
-	customGenome.traits.senseRange = 50.0f;
-	customGenome.traits.metabolismRate = 1.0f;
+	customGenome.primaryTraits().radius = 2.5f;
+	customGenome.primaryTraits().consumerPct = 80.0f;
+	customGenome.primaryTraits().sensorPct = 20.0f;
+	customGenome.primaryTraits().senseRange = 50.0f;
+	customGenome.primaryTraits().metabolismRate = 1.0f;
 
 	auto organism = std::make_unique<Organism>(Vec2(100.0f, 100.0f), 0.0f, customGenome);
 	check(organism->getCellCount() == 1, "traits: organism has one cell");
@@ -439,10 +448,10 @@ void testGenomeTraitsAndMutation() {
 	check(std::fabs(cell->getRadius() - 2.5f) < 0.001f,
 		"traits: cell radius inherited from genome");
 	check(cell->canConsume(), "traits: consumerPct > 0 enables consumption");
-	check(std::fabs(cell->metabolize(1.0f) - customGenome.traits.metabolismRate) < 0.001f,
+	check(std::fabs(cell->metabolize(1.0f) - customGenome.primaryTraits().metabolismRate) < 0.001f,
 		"traits: cell metabolize uses trait rate");
 
-	CellTraits noConsumerTraits = customGenome.traits;
+	CellTraits noConsumerTraits = customGenome.primaryTraits();
 	noConsumerTraits.consumerPct = 0.0f;
 	Cell disabledCell(Vec2(0.0f, 0.0f), noConsumerTraits);
 	check(!disabledCell.canConsume(), "traits: consumerPct = 0 disables consumption");
@@ -450,9 +459,10 @@ void testGenomeTraitsAndMutation() {
 	std::mt19937 rng(12345u);
 	Genome mutated = customGenome;
 	for (int i = 0; i < 200; ++i) {
-		mutated.mutateCellTraits(rng);
+		mutated.mutate(rng, 1.0f);
 	}
-	const CellTraits& t = mutated.traits;
+	const auto developed = mutated.develop();
+	const CellTraits& t = developed.front();
 	const bool percentagesOk =
 		t.consumerPct >= 0.0f && t.consumerPct <= 100.0f &&
 		t.producerPct >= 0.0f && t.producerPct <= 100.0f &&
@@ -498,11 +508,13 @@ void testGenomeTraitsAndMutation() {
 	}
 	check(childA != nullptr && childB != nullptr, "mutation: child organisms identified");
 	if (childA && childB) {
-		const CellTraits& childTraitsA = childA->getGenome().traits;
-		const CellTraits& childTraitsB = childB->getGenome().traits;
+		const auto childGenomeA = childA->getGenome().develop();
+		const auto childGenomeB = childB->getGenome().develop();
+		const CellTraits& childTraitsA = childGenomeA.front();
+		const CellTraits& childTraitsB = childGenomeB.front();
 		check(traitsEqual(childTraitsA, childTraitsB),
 			"mutation: same seed produces identical offspring genomes");
-		check(!traitsEqual(childTraitsA, customGenome.traits),
+		check(!traitsEqual(childTraitsA, customGenome.develop().front()),
 			"mutation: offspring genome differs from parent");
 		if (!childA->getCells().empty()) {
 			check(std::fabs(childA->getCells()[0]->getRadius() - childTraitsA.radius) < 0.0001f,
@@ -513,6 +525,118 @@ void testGenomeTraitsAndMutation() {
 		check(std::fabs(childPctSum - 100.0f) < 0.01f,
 			"mutation: offspring percentages sum to 100");
 	}
+}
+
+void testGenomeArchitecture() {
+	std::cout << "-- Genome architecture (Phase 3) --" << std::endl;
+
+	std::mt19937 rng(777u);
+
+	// randomize: single slot, bounded traits, percentages sum to 100
+	Genome randomized;
+	randomized.randomize(rng);
+	check(randomized.cellTraits.size() == 1, "genome: randomize produces one cell slot");
+	const auto randomizedDev = randomized.develop();
+	check(randomizedDev.size() == 1, "genome: develop returns one trait set");
+	if (!randomizedDev.empty()) {
+		const CellTraits& rt = randomizedDev.front();
+		const float pctSum = rt.consumerPct + rt.producerPct + rt.storagePct + rt.sensorPct + rt.motorPct;
+		check(rt.radius >= 0.5f && rt.radius <= 5.0f &&
+			rt.senseRange >= 1.0f && rt.senseRange <= 121.0f &&
+			rt.metabolismRate >= 0.1f && rt.metabolismRate <= 3.0f &&
+			rt.FOV >= 0.0f && rt.FOV <= 6.2832f &&
+			std::fabs(pctSum - 100.0f) < 0.01f,
+			"genome: randomize yields bounded normalized traits");
+	}
+
+	// normalizedTraitVector: one component per gene, all within [0,1]
+	const std::vector<float> traitVec = randomized.normalizedTraitVector();
+	bool vecOk = traitVec.size() == static_cast<size_t>(TraitId::Count);
+	for (float v : traitVec) {
+		vecOk = vecOk && v >= 0.0f && v <= 1.0f;
+	}
+	check(vecOk, "genome: normalized trait vector covers all genes in [0,1]");
+	check(randomized.normalizedTraitVector(5).empty(),
+		"genome: out-of-range slot yields empty trait vector");
+
+	// mutation rate 0: genome is bit-for-bit equivalent after mutation
+	Genome base;
+	base.primaryTraits().radius = 2.5f;
+	base.primaryTraits().consumerPct = 60.0f;
+	base.primaryTraits().sensorPct = 30.0f;
+	base.primaryTraits().motorPct = 10.0f;
+	base.primaryTraits().senseRange = 80.0f;
+	base.primaryTraits().metabolismRate = 0.7f;
+	Genome zeroMut = base;
+	zeroMut.mutate(rng, 0.0f);
+	check(traitsEqual(zeroMut.develop().front(), base.develop().front()),
+		"mutation: rate 0 leaves genome unchanged");
+
+	// mutation rate 1.0: every gene is a candidate, traits diverge
+	Genome fullMut = base;
+	fullMut.mutate(rng, 1.0f);
+	check(!traitsEqual(fullMut.develop().front(), base.develop().front()),
+		"mutation: rate 1.0 modifies traits");
+
+	// multi-slot blueprint: develop() and Organism produce one cell per slot
+	Genome multi = base;
+	CellTraits secondSlot = base.primaryTraits();
+	secondSlot.consumerPct = 10.0f;
+	secondSlot.motorPct = 80.0f;
+	secondSlot.sensorPct = 10.0f;
+	multi.cellTraits.push_back(secondSlot);
+	check(multi.develop().size() == 2, "genome: two blueprint slots develop two trait sets");
+
+	auto multiOrg = std::make_unique<Organism>(Vec2(100.0f, 100.0f), 0.0f, multi);
+	check(multiOrg->getCellCount() == 2, "genome: organism develops one cell per slot");
+
+	World multiWorld(800.0f, 800.0f);
+	multiWorld.addOrganism(std::move(multiOrg));
+	const MulticellStats multiStats = multiWorld.getStats();
+	check(multiStats.avgGenomeCells == 2.0f && multiStats.multicellularCount == 1 &&
+		multiStats.totalCellCount == 2,
+		"stats: avgGenomeCells and multicellular counts reflect blueprint slots");
+
+	// mutation applies to every slot and keeps each normalized and bounded
+	Genome mutatedMulti = multi;
+	for (int i = 0; i < 50; ++i) {
+		mutatedMulti.mutate(rng, 1.0f);
+	}
+	const auto mutatedDev = mutatedMulti.develop();
+	bool slotsOk = mutatedDev.size() == 2;
+	for (const auto& slot : mutatedDev) {
+		const float sum = slot.consumerPct + slot.producerPct + slot.storagePct +
+			slot.sensorPct + slot.motorPct;
+		slotsOk = slotsOk && slot.radius >= 0.5f && slot.radius <= 5.0f &&
+			slot.senseRange >= 1.0f && slot.senseRange <= 121.0f &&
+			slot.metabolismRate >= 0.1f && slot.metabolismRate <= 3.0f &&
+			std::fabs(sum - 100.0f) < 0.01f;
+	}
+	check(slotsOk, "mutation: all slots stay bounded and normalized after 50 full mutations");
+
+	// develop() on an emptied blueprint falls back to a single default slot
+	Genome emptyGenome;
+	emptyGenome.cellTraits.clear();
+	check(emptyGenome.develop().size() == 1,
+		"genome: empty blueprint develops one default slot");
+
+	// genomeDiversity: identical genomes -> 0, divergent genomes -> > 0
+	World identicalWorld(800.0f, 800.0f);
+	identicalWorld.addOrganism(makeOrganism(Vec2(100.0f, 100.0f)));
+	identicalWorld.addOrganism(makeOrganism(Vec2(200.0f, 200.0f)));
+	check(identicalWorld.getStats().genomeDiversity < 0.0001f,
+		"stats: identical genomes give zero diversity");
+
+	World diverseWorld(800.0f, 800.0f);
+	diverseWorld.addOrganism(makeOrganismWithTraits(Vec2(100.0f, 100.0f), 80.f, 10.f, 5.f, 5.f, 0.f));
+	diverseWorld.addOrganism(makeOrganismWithTraits(Vec2(200.0f, 200.0f), 20.f, 60.f, 10.f, 10.f, 0.f));
+	check(diverseWorld.getStats().genomeDiversity > 0.01f,
+		"stats: divergent genomes give positive diversity");
+
+	World loneWorld(800.0f, 800.0f);
+	loneWorld.addOrganism(makeOrganism(Vec2(100.0f, 100.0f)));
+	check(loneWorld.getStats().genomeDiversity == 0.0f,
+		"stats: single organism gives zero diversity");
 }
 
 void testVisionCone() {
@@ -554,17 +678,18 @@ void testMotorLocomotion() {
 
 	World world(800.0f, 800.0f);
 	world.reset(31u);
-	world.addFood(std::make_unique<Food>(Vec2(200.0f, 100.0f),
+	world.addFood(std::make_unique<Food>(Vec2(160.0f, 100.0f),
 		MulticellConfig::FOOD_ENERGY, MulticellConfig::FOOD_RADIUS));
 	world.getFoodGrid().rebuildGrid(world.getFoods());
 
+	// Percentages must sum to 100: develop() normalizes them, and the
+	// senseRange cap (121*sqrt(sensorPct/100)) must still reach the food.
 	Genome genome;
-	genome.traits.consumerPct = 100.0f;
-	genome.traits.sensorPct = 100.0f;
-	genome.traits.motorPct = 100.0f;
-	genome.traits.senseRange = 1000.0f;
-	genome.traits.FOV = 2.0f * PI;
-	genome.traits.metabolismRate = 0.1f;
+	genome.primaryTraits().consumerPct = 20.0f;
+	genome.primaryTraits().sensorPct = 30.0f;
+	genome.primaryTraits().motorPct = 50.0f;
+	genome.primaryTraits().senseRange = 121.0f;
+	genome.primaryTraits().metabolismRate = 0.1f;
 
 	auto organism = std::make_unique<Organism>(Vec2(100.0f, 100.0f), 0.0f, genome, Vec2(0.0f, 5.0f));
 	organism->getCells()[0]->setEnergy(50.0f);
@@ -586,7 +711,7 @@ void testMotorLocomotion() {
 	stillWorld.getFoodGrid().rebuildGrid(stillWorld.getFoods());
 
 	Genome sessileGenome = genome;
-	sessileGenome.traits.motorPct = 0.0f;
+	sessileGenome.primaryTraits().motorPct = 0.0f;
 	auto sessile = std::make_unique<Organism>(Vec2(100.0f, 100.0f), 0.0f, sessileGenome, Vec2(0.0f, 5.0f));
 	sessile->getCells()[0]->setEnergy(50.0f);
 	Organism* rooted = sessile.get();
@@ -696,13 +821,13 @@ void testEnergyAccounting() {
 	world.setLightLevel(1.0f);
 
 	Genome genome;
-	genome.traits.producerPct = 100.0f;
-	genome.traits.consumerPct = 0.0f;
-	genome.traits.sensorPct = 0.0f;
-	genome.traits.motorPct = 0.0f;
-	genome.traits.storagePct = 0.0f;
-	genome.traits.metabolismRate = 0.5f;
-	genome.traits.senseRange = 1.0f;
+	genome.primaryTraits().producerPct = 100.0f;
+	genome.primaryTraits().consumerPct = 0.0f;
+	genome.primaryTraits().sensorPct = 0.0f;
+	genome.primaryTraits().motorPct = 0.0f;
+	genome.primaryTraits().storagePct = 0.0f;
+	genome.primaryTraits().metabolismRate = 0.5f;
+	genome.primaryTraits().senseRange = 1.0f;
 
 	auto organism = std::make_unique<Organism>(Vec2(400.0f, 400.0f), 0.0f, genome, Vec2(0.0f, 0.0f));
 	organism->getCells()[0]->setEnergy(10.0f);
@@ -762,6 +887,7 @@ int runAll() {
 	testReproduction();
 	testPopulationStats();
 	testGenomeTraitsAndMutation();
+	testGenomeArchitecture();
 	testVisionCone();
 	testMotorLocomotion();
 	testProducerEnergy();

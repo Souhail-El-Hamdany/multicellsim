@@ -1,4 +1,5 @@
 #include <SFML/Graphics.hpp>
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
@@ -21,6 +22,7 @@ struct CliArgs {
 	std::string csvPath;
 	LightMode lightMode = LightMode::RadialCenter;
 	float lightLevel = -1.0f; // negative = keep world default
+	float mutationRate = -1.0f; // negative = keep config default
 };
 
 void printUsage(const char* argv0) {
@@ -34,7 +36,8 @@ void printUsage(const char* argv0) {
 		<< MulticellConfig::SIMULATION_SEED << ")\n"
 		<< "  --csv PATH     output CSV path (default: next to the exe)\n"
 		<< "  --light-mode M  light distribution: uniform | radial | edge (default radial)\n"
-		<< "  --light-level F ambient light intensity (default " << MulticellConfig::LIGHT_LEVEL << ")\n";
+		<< "  --light-level F ambient light intensity (default " << MulticellConfig::LIGHT_LEVEL << ")\n"
+		<< "  --mutation-rate F per-gene mutation probability (default " << MulticellConfig::MUTATION_RATE << ")\n";
 }
 
 bool parseArgs(int argc, char* argv[], CliArgs& args) {
@@ -86,6 +89,11 @@ bool parseArgs(int argc, char* argv[], CliArgs& args) {
 			if (!value) return false;
 			args.lightLevel = std::strtof(value, nullptr);
 		}
+		else if (arg == "--mutation-rate") {
+			const char* value = nextValue();
+			if (!value) return false;
+			args.mutationRate = std::strtof(value, nullptr);
+		}
 		else {
 			return false;
 		}
@@ -97,6 +105,9 @@ void applyEnvironmentArgs(Simulation& simulation, const CliArgs& args) {
 	simulation.getWorld().setLightMode(args.lightMode);
 	if (args.lightLevel >= 0.0f) {
 		simulation.getWorld().setLightLevel(args.lightLevel);
+	}
+	if (args.mutationRate >= 0.0f) {
+		MulticellConfig::MUTATION_RATE = std::clamp(args.mutationRate, 0.0f, 1.0f);
 	}
 }
 

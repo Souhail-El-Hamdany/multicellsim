@@ -37,6 +37,7 @@
     <ClCompile Include="Cell.cpp" />
     <ClCompile Include="DataLogger.cpp" />
     <ClCompile Include="Food.cpp" />
+    <ClCompile Include="Genome.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Organism.cpp" />
     <ClCompile Include="Renderer.cpp" />

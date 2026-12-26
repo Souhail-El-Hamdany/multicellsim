@@ -197,6 +197,11 @@ MulticellStats World::getStats() const {
 	float producerSum = 0.0f, producerSq = 0.0f;
 	float sensorSum = 0.0f, sensorSq = 0.0f;
 	float storageSum = 0.0f, storageSq = 0.0f;
+	float radiusSum = 0.0f, radiusSq = 0.0f;
+	float senseRangeSum = 0.0f, senseRangeSq = 0.0f;
+	float metabolismSum = 0.0f, metabolismSq = 0.0f;
+	float genomeCellsSum = 0.0f;
+	std::vector<std::vector<float>> genomeTraitVectors;
 
 	for (const auto& organism : organisms) {
 		if (!organism->isAlive()) {
@@ -205,6 +210,11 @@ MulticellStats World::getStats() const {
 
 		const int cellCount = static_cast<int>(organism->getAliveCellCount());
 		++stats.organismCount;
+		genomeCellsSum += static_cast<float>(organism->getGenome().cellTraits.size());
+		std::vector<float> traitVector = organism->getGenome().normalizedTraitVector();
+		if (!traitVector.empty()) {
+			genomeTraitVectors.push_back(std::move(traitVector));
+		}
 		stats.totalCellCount += cellCount;
 		stats.maxCellsPerOrganism = std::max(stats.maxCellsPerOrganism, cellCount);
 		if (cellCount == 1) {
@@ -224,6 +234,9 @@ MulticellStats World::getStats() const {
 				producerSum += traits.producerPct; producerSq += traits.producerPct * traits.producerPct;
 				sensorSum += traits.sensorPct; sensorSq += traits.sensorPct * traits.sensorPct;
 				storageSum += traits.storagePct; storageSq += traits.storagePct * traits.storagePct;
+				radiusSum += traits.radius; radiusSq += traits.radius * traits.radius;
+				senseRangeSum += traits.senseRange; senseRangeSq += traits.senseRange * traits.senseRange;
+				metabolismSum += traits.metabolismRate; metabolismSq += traits.metabolismRate * traits.metabolismRate;
 			}
 		}
 	}
@@ -231,6 +244,7 @@ MulticellStats World::getStats() const {
 	if (stats.organismCount > 0) {
 		stats.avgOrganismEnergy = totalOrganismEnergy / static_cast<float>(stats.organismCount);
 		stats.avgCellsPerOrganism = static_cast<float>(stats.totalCellCount) / static_cast<float>(stats.organismCount);
+		stats.avgGenomeCells = genomeCellsSum / static_cast<float>(stats.organismCount);
 	}
 	if (stats.totalCellCount > 0) {
 		stats.avgCellEnergy = totalCellEnergy / static_cast<float>(stats.totalCellCount);
@@ -245,6 +259,29 @@ MulticellStats World::getStats() const {
 		fillTraitStats(producerSum, producerSq, stats.avgProducerPct, stats.stdDevProducerPct);
 		fillTraitStats(sensorSum, sensorSq, stats.avgSensorPct, stats.stdDevSensorPct);
 		fillTraitStats(storageSum, storageSq, stats.avgStoragePct, stats.stdDevStoragePct);
+		fillTraitStats(radiusSum, radiusSq, stats.avgRadius, stats.stdDevRadius);
+		fillTraitStats(senseRangeSum, senseRangeSq, stats.avgSenseRange, stats.stdDevSenseRange);
+		fillTraitStats(metabolismSum, metabolismSq, stats.avgMetabolismRate, stats.stdDevMetabolismRate);
+	}
+
+	// Genome diversity: mean pairwise Euclidean distance over normalized
+	// blueprint trait vectors. Bounded by population size (<= MAX_POPULATION).
+	double distanceSum = 0.0;
+	int pairCount = 0;
+	for (size_t i = 0; i < genomeTraitVectors.size(); ++i) {
+		for (size_t j = i + 1; j < genomeTraitVectors.size(); ++j) {
+			double distSq = 0.0;
+			const size_t dims = std::min(genomeTraitVectors[i].size(), genomeTraitVectors[j].size());
+			for (size_t k = 0; k < dims; ++k) {
+				const double d = static_cast<double>(genomeTraitVectors[i][k]) - genomeTraitVectors[j][k];
+				distSq += d * d;
+			}
+			distanceSum += std::sqrt(distSq);
+			++pairCount;
+		}
+	}
+	if (pairCount > 0) {
+		stats.genomeDiversity = static_cast<float>(distanceSum / static_cast<double>(pairCount));
 	}
 
 	return stats;
