@@ -6,7 +6,7 @@ The implementation is organized into research phases. Each phase should establis
 |---|---|---|
 | 1 - Unicellular baseline | Done | food, movement, metabolism, mortality, reproduction, traits, mutation, statistics |
 | 2 - Environmental energy sources | In progress | radial light, producer mechanics, distribution comparisons, energy accounting |
-| 3 - Genetic architecture | Planned | scalable genome representation and mutation/crossover strategy |
+| 3 - Genetic architecture | Done | gene-table genome, per-slot blueprints, mutation rate, diversity stats, mutation-rate sweep |
 | 4 - Cell division and adhesion | Planned | aggregates, attachment rules, stability |
 | 5 - Energy storage and cooperation | Planned | storage cells and energy transfer |
 | 6 - Sensor specialization | Planned | directional sensing in multicellular bodies |
